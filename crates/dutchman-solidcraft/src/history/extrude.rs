@@ -641,14 +641,14 @@ fn side(
                     );
                 }
             }
-            let point = match super::faces::pick(
+            let point = match super::faces::end_pick(
                 ctx,
                 feature,
                 selection,
                 normal,
                 crate::VersionGate::SlantedFaceExtent.supported(ctx.target_version),
             ) {
-                Ok((point, _)) => point,
+                Ok(point) => point,
                 Err(why) => {
                     let why = if shape {
                         format!("its to-shape face target is not supported yet: {why}")
