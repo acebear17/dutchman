@@ -5169,8 +5169,8 @@ fn row_ui(
         }
         let (outcome, history) = outcome_and_history(&view.outcome, row.report.as_ref());
         ui.label(RichText::new(outcome).color(p.ink));
-        if let Some(meaning) = view.unverified_note {
-            ui.label(RichText::new(meaning).small().color(p.tide));
+        if let Some(meaning) = &view.unverified_note {
+            ui.label(RichText::new(meaning.as_str()).small().color(p.tide));
         }
         for loss in history {
             ui.label(RichText::new(loss).color(p.tide));
