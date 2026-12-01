@@ -47,6 +47,54 @@ macro_rules! texts {
 }
 
 texts! {
+    UpdatesPromptAppName => "updates.prompt_app_name",
+    UpdatesPromptElectronicsName => "updates.prompt_electronics_name",
+    UpdatesPromptFusionName => "updates.prompt_fusion_name",
+    UpdatesFusionNote => "updates.fusion_note",
+    UpdatesLifeboatInstalled => "updates.lifeboat_installed",
+    UpdatesLifeboatUnknown => "updates.lifeboat_unknown",
+    UpdatesPromptSolidCraftName => "updates.prompt_solidcraft_name",
+    UpdatesSettingsAppName => "updates.settings_app_name",
+    UpdatesSettingsElectronicsName => "updates.settings_electronics_name",
+    UpdatesSettingsFusionName => "updates.settings_fusion_name",
+    UpdatesSettingsSolidCraftName => "updates.settings_solidcraft_name",
+    UpdatesProgressAppName => "updates.progress_app_name",
+    UpdatesProgressElectronicsName => "updates.progress_electronics_name",
+    UpdatesProgressFusionName => "updates.progress_fusion_name",
+    UpdatesProgressSolidCraftName => "updates.progress_solidcraft_name",
+    UpdatesPromptFallback => "updates.prompt_fallback",
+    UpdatesSettingsFallback => "updates.settings_fallback",
+    UpdatesPromptVersions => "updates.prompt_versions" [installed, version],
+    UpdatesAutomatic => "updates.automatic",
+    SettingsShowButtons => "settings.show_buttons",
+    SettingsDonate => "settings.donate",
+    SettingsDiscord => "settings.discord",
+    SettingsDonateAccessibility => "settings.donate_accessibility",
+    SettingsDiscordAccessibility => "settings.discord_accessibility",
+    UpdatesRowUpdate => "updates.row_update",
+    UpdatesRowSkip => "updates.row_skip",
+    UpdatesRowUpdateAccessible => "updates.row_update_accessible" [name],
+    UpdatesRowSkipAccessible => "updates.row_skip_accessible" [name],
+    UpdatesSettingsVersions => "updates.settings_versions" [installed, version],
+    UpdatesInstalling => "updates.installing" [name],
+    UpdatesStopped => "updates.stopped",
+    UpdatesExportBusy => "updates.exportbusy",
+    UpdatesChooseModule => "updates.choosemodule",
+    UpdatesModuleDownload => "updates.moduledownload",
+    UpdatesModulePlatform => "updates.moduleplatform",
+    UpdatesModuleFolder => "updates.modulefolder",
+
+    UpdatesClose => "updates.close",
+    UpdatesTitle => "updates.title",
+    UpdatesRestart => "updates.restart",
+    UpdatesSolidCraftHint => "updates.solidcrafthint",
+    UpdatesUpdate => "updates.update",
+    UpdatesRemind => "updates.remind",
+    UpdatesSkip => "updates.skip",
+    UpdatesCheck => "updates.check",
+    UpdatesCurrent => "updates.current",
+    UpdatesUnchecked => "updates.unchecked",
+    UpdatesSkipped => "updates.skipped" [version],
     BoardLeftOutMany => "board_models.left_out_many",
     BoardLeftOutOne => "board_models.left_out_one",
     BoardFromFile => "board_models.from_file",
@@ -274,10 +322,17 @@ texts! {
     ModuleUpdateNotFound => "module_update.not_found",
     ModuleUpdateIncluded => "module_update.included" [version],
     ModuleUpdateModulesFolder => "module_update.modules_folder" [version],
+    // Retain main's catalog ID; the combined pass replaces this separate control.
+    #[allow(dead_code)]
     ModuleUpdateCheck => "module_update.check",
+    #[allow(dead_code)] // Retained catalog id for the translated module panel.
     ModuleUpdateUpToDate => "module_update.up_to_date",
+    #[allow(dead_code)] // Retained catalog id for the translated module panel.
     ModuleUpdateAvailable => "module_update.available" [version],
+    // Retain main's catalog ID; the combined pass replaces this separate control.
+    #[allow(dead_code)]
     ModuleUpdateInstall => "module_update.install",
+    #[allow(dead_code)] // Retained catalog id for the translated module panel.
     ModuleUpdateUpdated => "module_update.updated" [version],
     ModuleUpdateFailed => "module_update.failed",
     // Dutchman Sync's desktop notifications.
