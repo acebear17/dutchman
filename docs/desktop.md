@@ -455,6 +455,11 @@ and newer supported SolidCraft releases. Each row shows installed and available 
 short release summary. All items start checked. **Update selected** installs the module and
 the CAD Lifeboat app first, then opens Dutchman's package confirmation; the restart happens
 at the end.
+Versions are ordered by semver with pre-releases: `0.2.0-rc.1 < 0.2.0-rc.2 < 0.2.0 < 0.2.1`.
+A release candidate build reports `X.Y.Z-rc.N` (its Updates row and `dutchman --version`), so it
+is offered the final `X.Y.Z`; a nightly (`X.Y.Z-nightly.<commit>`) is too. Only final releases
+are ever offered, to anyone: the app, the Electronics module and CAD Lifeboat have no channel
+for candidates.
 SolidCraft opens its releases page. While Dutchman's default SolidCraft (currently 0.52) is
 older than the newest supported release (0.53), the default is the recommended version: a
 SolidCraft on it, at any patch, shows **Up to date (0.52 is the recommended version)** in
