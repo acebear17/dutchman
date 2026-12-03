@@ -6045,6 +6045,17 @@ mod paste_inputs {
         });
         h.step();
         accept_onshape_fetch(&mut h);
+        // The link waits in the queue while the startup update check or the output folder
+        // answer, and starts on a later frame; wait for that, not for a frame count.
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while h.state().rows().is_empty() {
+            assert!(
+                Instant::now() < deadline,
+                "the dropped Onshape link never started a job"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+            h.step();
+        }
         assert_eq!(h.state().rows().len(), 1);
         wait_for_conversion(&mut h);
         assert_bundle_survives_exit(h, output.path());
