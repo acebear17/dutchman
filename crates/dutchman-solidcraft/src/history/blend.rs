@@ -18,11 +18,10 @@
 //!   on exactly one body (a history edge id names no body, so two bodies with the same rim are
 //!   refused). Their geometry, not their seams, identifies the circle. Picks use
 //!   each proven piece's midpoint.
-//! - For fillets and equal-distance chamfers, a straight input may instead match a
-//!   complete partition into straight rebuilt edges on one body. Pieces must meet without
-//!   gaps or overlaps within the position tolerance, and each piece's midpoint must select
-//!   exactly one edge. Merged edges extending beyond the source ends remain refused.
-//! - Otherwise an open edge's midpoint must lie on exactly one rebuilt edge across every body: within the segment
+//! - A straight edge may match a complete non-overlapping rebuilt partition on one body.
+//!   A measured open circular arc may match both ends, carrier and analytic length even
+//!   when its display midpoint differs. Otherwise an open edge's midpoint must lie on
+//!   exactly one rebuilt edge across every body: within the segment
 //!   of a straight one (a length equal to its chord proves it straight), or at the midpoint of
 //!   a curved one. Anything else, including two rebuilt edges through it, is refused.
 //! - That edge must have the input edge's ends, in either order, and its length. A line's is
@@ -112,7 +111,7 @@ pub(crate) struct Pending {
 impl Pending {
     pub(crate) fn needs_circle_carriers(&self) -> bool {
         self.edges.iter().any(|edge| near(edge.ends.0, edge.ends.1))
-            || (self.path && self.edges.iter().any(|edge| !edge.straight))
+            || self.edges.iter().any(|edge| !edge.straight)
     }
 
     /// Whether proving it needs SolidCraft's faces of the bodies before it: a chamfer that
@@ -1031,14 +1030,14 @@ pub(crate) fn prove(
         }
         // A rebuilt face can split a straight source edge at additional vertices. Pick
         // every piece only when they cover the complete source segment exactly once.
-        if input.straight
-            && !pending.path
-            && !pending.trimmed
-            && !pending.angle_chamfer
-            && pending.unequal.is_none()
-        {
+        if input.straight && !pending.trimmed && pending.unequal.is_none() {
             if let Some(pieces) = split_line(input, bodies) {
                 for (b, e, point) in pieces {
+                    let edges = &bodies.get(b).ok_or(INPUT)?.1;
+                    let edge = edges.get(e).ok_or(INPUT)?;
+                    if pending.angle_chamfer && !right_angle(edge, edges) {
+                        return Err("distance-and-angle chamfers on non-perpendicular input faces are not supported yet".to_owned());
+                    }
                     if chosen.len() >= LIMIT || chosen.contains(&(b, e)) {
                         return Err(INPUT_MANY.to_owned());
                     }
@@ -1054,7 +1053,7 @@ pub(crate) fn prove(
                 let hit = if straight(edge) {
                     on_segment(input.point, (edge.start, edge.end))
                 } else {
-                    near(input.point, edge.mid)
+                    near(input.point, edge.mid) || measured_open_arc(input, edge)
                 };
                 if hit {
                     on.push((b, e));
@@ -1118,7 +1117,11 @@ pub(crate) fn prove(
             return Err("its input edge selection repeats a rebuilt edge".to_owned());
         }
         chosen.push((*b, *e));
-        picks.push(input.point);
+        picks.push(if measured_open_arc(input, edge) {
+            edge.mid
+        } else {
+            input.point
+        });
     }
     if chosen.is_empty() {
         return Err(INPUT.to_owned());
@@ -1148,6 +1151,34 @@ pub(crate) fn prove(
     Ok(selections)
 }
 
+/// A measured carrier can prove an arc even when its display samples use another parameter.
+fn measured_open_arc(input: &Input, edge: &ReplayedEdge) -> bool {
+    if input.straight || !same(input.ends, (edge.start, edge.end)) {
+        return false;
+    }
+    let Some((center, normal)) = circle_through(input.point, input.ends) else {
+        return false;
+    };
+    let Some(x) = unit(sub(input.ends.0, center)) else {
+        return false;
+    };
+    let Some(y) = unit(cross(normal, x)) else {
+        return false;
+    };
+    let circle = Circle {
+        center,
+        radius: distance(center, input.point),
+        normal,
+        x,
+        y,
+    };
+    circle.interval(edge).is_some_and(|(start, turn)| {
+        circle
+            .angle(input.point)
+            .is_some_and(|angle| (angle - start).rem_euclid(std::f64::consts::TAU) <= turn + ANGLE)
+    }) && measured_arc_length(edge).is_some_and(|length| same_length(length, input.length))
+}
+
 /// Prove a partition of a source line without extending it onto a merged edge.
 fn split_line(input: &Input, bodies: &ReplayedBodies) -> Option<Vec<(usize, usize, V3)>> {
     let direction = unit(sub(input.ends.1, input.ends.0))?;
@@ -1157,6 +1188,7 @@ fn split_line(input: &Input, bodies: &ReplayedBodies) -> Option<Vec<(usize, usiz
             if straight(edge)
                 && on_segment(edge.start, input.ends)
                 && on_segment(edge.end, input.ends)
+                && on_segment(edge.mid, (edge.start, edge.end))
                 && parallel(sub(edge.end, edge.start), input.tangent)
             {
                 let a = dot(sub(edge.start, input.ends.0), direction);
@@ -2674,6 +2706,56 @@ mod tests {
                 .count();
             assert_eq!(hits, 1, "{pick:?} must lie on exactly one edge");
         }
+    }
+
+    #[test]
+    fn split_straight_edges_require_complete_unique_coverage() {
+        let input = straight_input(0.0);
+        let mut a = rebuilt(&input);
+        a.end[2] = 4.0;
+        a.mid[2] = 2.0;
+        a.length = 4.0;
+        let mut b = rebuilt(&input);
+        b.start[2] = 4.0;
+        b.mid[2] = 7.0;
+        b.length = 6.0;
+        let pending = proof(vec![input]);
+        let bodies = vec![("B".to_owned(), vec![a.clone(), b.clone()])];
+        let selected = super::prove(&pending, &bodies, &[]).unwrap();
+        assert_eq!(selected[0].points, vec![a.mid, b.mid]);
+        b.start[2] += 0.1;
+        b.length -= 0.1;
+        assert!(super::prove(&pending, &vec![("B".to_owned(), vec![a, b])], &[]).is_err());
+        let mut duplicate = bodies.clone();
+        duplicate.push(("Other".to_owned(), bodies[0].1.clone()));
+        assert!(super::prove(&pending, &duplicate, &[]).is_err());
+    }
+
+    #[test]
+    fn measured_arc_matches_ends_and_carrier_without_matching_display_midpoint() {
+        let mut input = circle_input();
+        input.ends = ([5.0, 0.0, 10.0], [-5.0, 0.0, 10.0]);
+        input.point = [0.0, 5.0, 10.0];
+        input.tangent = [-1.0, 0.0, 0.0];
+        input.length = 5.0 * std::f64::consts::PI;
+        input.circle = None;
+        let mut edge = circle_pieces(2).remove(0);
+        edge.start = input.ends.0;
+        edge.end = input.ends.1;
+        edge.mid = [3.0, 4.0, 10.0];
+        edge.length = 14.0;
+        let carrier = edge.circle.as_mut().unwrap();
+        carrier.whole = false;
+        carrier.length = input.length;
+        let pending = proof(vec![input]);
+        assert!(super::measured_open_arc(&pending.edges[0], &edge));
+        assert_eq!(
+            super::prove(&pending, &vec![("B".to_owned(), vec![edge.clone()])], &[]).unwrap()[0]
+                .points,
+            vec![edge.mid]
+        );
+        edge.mid[1] = -4.0;
+        assert!(!super::measured_open_arc(&pending.edges[0], &edge));
     }
 
     #[test]

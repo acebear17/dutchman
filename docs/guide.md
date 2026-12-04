@@ -848,7 +848,7 @@ faces cannot establish which face existed before shelling.
 A body made by a new-body feature is named from the source; when the source leaves it
 unnamed, it is named "Body 1", "Body 2" and so on (the first number not yet taken), so later
 features can still target it. An extrude stored as a join before any feature has built a
-body makes that first body. On SolidCraft 0.45 or newer, a through-all cut can also use
+body makes that first body. On SolidCraft 0.50 or newer, a through-all cut can also use
 an earlier body named by its unique captured feature result, even without a final-model
 output ID. Missing or ambiguous captured identities do not supply a name. A through-all
 cut is `blocked` before replay if no earlier mapped feature supplied a usable body name,
@@ -1461,6 +1461,12 @@ sheet boolean operations are not supported yet; the history reason names the
 limit and the original geometry is retained. Older targets retain the original
 geometry with a reason asking for SolidCraft 0.52 or newer.
 
+Historical blend edges may match a complete, non-overlapping chain of straight rebuilt
+edges on one body. Open circular arcs may also match by both ends, measured circular
+carrier and analytic length when display midpoint samples differ. Missing measurements,
+gaps, overlaps and ambiguous body matches retain a named history loss. Position checks
+use the existing millimeter tolerance; they do not grow with model coordinates.
+
 In the desktop app, **Replace existing files (you choose per file before it starts)**
 sets the default choice for existing outputs. Pressing Start lists every existing planned
 output, its Dutchman provenance, and a Replace / Keep both choice. Untouched outputs made
@@ -1472,11 +1478,6 @@ After conversion, a numbered result offers **Replace the original** (with a conf
 naming the original) and **Rename…** (choose a free destination name). These actions move
 the converted design; existing reports keep their original names. The CLI retains its
 existing behavior: explicit `--replace` permits replacing any existing output.
-
-Fillets and equal-distance chamfers can match a straight source edge split across
-rebuilt faces when the pieces cover that edge exactly once on one body. Gaps,
-overlaps, edges merged beyond the source endpoints, and ambiguous picks still
-retain the original geometry.
 
 When locating a history mismatch, Dutchman can measure several source checkpoints in one
 SolidCraft process. It keeps the same body comparisons and stops at the first unproven
