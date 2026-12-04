@@ -26,6 +26,16 @@ pub(crate) fn map(
     if surface && ctx.target_version < crate::SolidCraftVersion::V0_52_0 {
         return Err("sheet extrudes require SolidCraft 0.52 or newer; choose a newer target to keep this feature editable".to_owned());
     }
+    // Starting on the very face used as the profile is exactly the profile plane.
+    // Keep the boundary/outward-normal replay proof; no independent object pick is needed.
+    let mut normalized = definition.clone();
+    if ctx.target_version >= crate::SolidCraftVersion::V0_52_0 && coincident_face_start(definition)
+    {
+        if let Some(fields) = normalized.as_object_mut() {
+            fields.insert("start".to_owned(), json!({"kind":"profile_plane"}));
+        }
+    }
+    let definition = &normalized;
     let thin = super::thin::map(feature, definition, ctx)?;
     let reference = definition.get("profile").map(super::profile::planar);
     let face_profile = reference
@@ -372,7 +382,16 @@ pub(crate) fn map(
         && (ctx.target_version < crate::SolidCraftVersion::V0_50_0
             || ctx.generated_bodies.is_empty())
     {
-        return Err("its through-all cut has no earlier named body; resolve its body-producing feature first".to_owned());
+        // Keep the generated-body gate above independent of the newer exception:
+        // a sole unnamed seed has no captured result identity to bind. Stored result
+        // bodies that did not resolve to one generated body (for example two bodies
+        // from the seed) leave the target ambiguous, so the refusal stays.
+        if !(ctx.target_version >= crate::SolidCraftVersion::V0_52_0
+            && ctx.arena("feature_result_topologies").is_empty()
+            && sole_unnamed_seed(preceding))
+        {
+            return Err("its through-all cut has no earlier named body; resolve its body-producing feature first".to_owned());
+        }
     }
     let end = end_of_sweep(definition, &extent, &sketch, start_height, forward)
         .filter(|_| !slanted_start);
@@ -467,6 +486,49 @@ pub(crate) fn map(
         fields.insert("body_names".to_owned(), json!(names));
     }
     Ok(out)
+}
+
+/// With just one body producer and no intervening operation, Through All cuts that
+/// body's geometry regardless of whether the source supplied a persistent body name.
+fn sole_unnamed_seed(preceding: &[Value]) -> bool {
+    let mut producers = preceding
+        .iter()
+        .filter(|feature| feature.get("type").and_then(Value::as_str) != Some("sketch"));
+    let Some(seed) = producers.next() else {
+        return false;
+    };
+    producers.next().is_none()
+        && seed.get("type").and_then(Value::as_str) == Some("extrude")
+        && seed.get("operation").and_then(Value::as_str) == Some("new_body")
+}
+
+fn coincident_face_start(definition: &Value) -> bool {
+    if definition.pointer("/start/kind").and_then(Value::as_str) != Some("from_face")
+        || definition
+            .pointer("/start/offset")
+            .is_some_and(|offset| number(Some(offset)) != Some(0.0))
+    {
+        return false;
+    }
+    let profile = definition.get("profile").map(super::profile::planar);
+    let Some(profile) = profile
+        .filter(|profile| profile.get("kind").and_then(Value::as_str) == Some("historical_faces"))
+    else {
+        return false;
+    };
+    let Some(start) = definition
+        .pointer("/start/face")
+        .filter(|face| face.get("kind").and_then(Value::as_str) == Some("historical"))
+    else {
+        return false;
+    };
+    let same = |key: &str| {
+        profile
+            .get("value")
+            .and_then(|value| value.get(key))
+            .is_some_and(|value| Some(value) == start.get("value").and_then(|value| value.get(key)))
+    };
+    same("state") && same("faces")
 }
 
 /// Where a one-sided blind sweep of `definition` ends, for the cap proof. `None` for every
@@ -1017,6 +1079,16 @@ mod tests {
 
     fn blind(length: f64) -> Value {
         json!({"termination": {"kind": "blind", "length": length}})
+    }
+
+    #[test]
+    fn unnamed_seed_requires_one_unmodified_body_producer() {
+        let seed = json!({"type":"extrude", "operation":"new_body"});
+        let sketch = json!({"type":"sketch"});
+        assert!(sole_unnamed_seed(&[sketch.clone(), seed.clone(), sketch]));
+        assert!(!sole_unnamed_seed(&[]));
+        assert!(!sole_unnamed_seed(&[seed.clone(), seed.clone()]));
+        assert!(!sole_unnamed_seed(&[seed, json!({"type":"remove"})]));
     }
 
     #[test]

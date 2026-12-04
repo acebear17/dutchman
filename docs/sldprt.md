@@ -213,6 +213,16 @@ no closed profile, or replay differs from the source's position, Dutchman retain
 original geometry and reports that refusal. The sketch binding does not override these
 checks.
 
+On SolidCraft 0.52 and newer, a through-all cut can also follow a single earlier
+new-body extrude without a decoded body name, provided only sketches intervene.
+Multiple unnamed producers, intervening body operations, and stored result bodies
+that do not resolve to one body retain the named
+`history/through-all-body-unresolved` loss. A face-profile extrude starting from
+the same historical input face with zero offset uses its proven profile plane;
+the existing boundary and outward-normal replay checks still apply. Other
+face-profile object starts and ends retain `history/face-extrude-object`. Older
+targets retain both previous refusals and the original geometry.
+
 Through-next extrudes can use a planar face from the feature's stored input
 geometry on SolidCraft 0.52 or newer. The current search accepts 2 to 64 input
 faces with resolvable planar boundaries and a convex straight-edged end face.
