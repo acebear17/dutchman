@@ -1462,6 +1462,15 @@ limit and the original geometry is retained. Older targets retain the original
 geometry with a reason asking for SolidCraft 0.52 or newer.
 
 Historical blend edges may match a complete, non-overlapping chain of straight rebuilt
+edges on one body, including source edges split across rebuilt faces. Fillets,
+equal-distance chamfers and distance-and-angle chamfers at proven right-angle corners
+can use these partitions. Open circular arcs may also match by both ends, measured
+circular carrier and analytic length when display midpoint samples differ. Missing
+measurements, gaps, overlaps, edges merged beyond the source endpoints and ambiguous
+picks retain the original geometry with a named history loss. Position checks use the
+existing millimeter tolerance; they do not grow with model coordinates.
+
+Historical blend edges may match a complete, non-overlapping chain of straight rebuilt
 edges on one body. Open circular arcs may also match by both ends, measured circular
 carrier and analytic length when display midpoint samples differ. Missing measurements,
 gaps, overlaps and ambiguous body matches retain a named history loss. Position checks
