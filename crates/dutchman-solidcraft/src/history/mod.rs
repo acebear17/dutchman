@@ -827,6 +827,9 @@ struct Context<'a> {
     profile_unverified: bool,
     /// Set by the feature being mapped: its profile region disagrees with the source.
     profile_mismatch: bool,
+    /// Set by the feature being mapped: its to-face or to-shape end was refused on one curved
+    /// face, so its stored result may stand in for it.
+    curved_end: bool,
     /// Source ids of later features that re-apply to a base body already holding their result.
     reapplied: BTreeSet<String>,
     /// Set by a base feature being mapped with its body as the design ends.
@@ -890,6 +893,7 @@ impl<'a> Context<'a> {
             sole_builder: false,
             profile_unverified: false,
             profile_mismatch: false,
+            curved_end: false,
             reapplied: BTreeSet::new(),
             final_body: false,
             inferred: None,
@@ -1725,6 +1729,7 @@ fn map_into(
         let before = history.features.len();
         let blends = ctx.blends.len();
         let terminal_faces = ctx.terminal_faces.len();
+        ctx.curved_end = false;
         let mapped = if let Some(reason) = base::undecoded_wall(feature, source_losses) {
             Err(reason)
         } else {
@@ -1751,8 +1756,11 @@ fn map_into(
         let mut imported_body = false;
         let mapped = mapped.or_else(|reason| {
             // Measured inference above has already had its chance. Only a source input
-            // proven absent can replace a refused recipe with its retained result.
-            if !base::missing_input(feature, &ctx, source_losses) {
+            // proven absent, or an end on a curved face SolidCraft can't take here, can
+            // replace a refused recipe with its retained result.
+            let absent = base::missing_input(feature, &ctx, source_losses);
+            let curved = std::mem::take(&mut ctx.curved_end);
+            if !absent && !curved {
                 return Err(reason);
             }
             ctx.builds = builds;
@@ -1763,22 +1771,34 @@ fn map_into(
             ctx.terminal_faces.truncate(terminal_faces);
             history.features.truncate(before);
             let imported = base::fallback(feature, &mut ctx).map_err(|why| {
-                format!(
-                    "{reason}; the source states no sketch for its profile (it is absent from this design), and {why}"
-                )
+                if absent {
+                    format!(
+                        "{reason}; the source states no sketch for its profile (it is absent from this design), and {why}"
+                    )
+                } else {
+                    reason.clone()
+                }
             })?;
             ctx.profile_unverified = false;
             ctx.profile_mismatch = false;
             ctx.inferred = None;
             ctx.measured = None;
-            report.push_coded(
-                Severity::Degraded,
-                describe(feature),
-                "history/body-fallback-imported",
-                format!(
-                    "Stored result imported because its required profile or path is absent from this design ({reason}); later features continue on this body"
-                ),
-            );
+            let (code, detail) = if absent {
+                (
+                    "history/body-fallback-imported",
+                    format!(
+                        "Stored result imported because its required profile or path is absent from this design ({reason}); later features continue on this body"
+                    ),
+                )
+            } else {
+                (
+                    "history/curved-end-imported",
+                    format!(
+                        "Stored result imported because its extrude end on a curved face can't be rebuilt ({reason}); later features continue on this body"
+                    ),
+                )
+            };
+            report.push_coded(Severity::Degraded, describe(feature), code, detail);
             imported_body = true;
             Ok(Mapped::Feature(imported))
         });

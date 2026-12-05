@@ -11999,6 +11999,125 @@ fn analytic_terminal_bands_keep_exact_carriers_trims_and_target_gates() {
     }
 }
 
+/// The curved-end extrude of `curved_terminal_face` as a new body of its own, with the stored
+/// result the source keeps for it (a renamed copy of the cube), then a later independent block.
+fn curved_end_with_stored_result(op: &str, symmetric: bool) -> Model {
+    let mut model = curved_terminal_face();
+    let mut wire = dutchman_core::ir_wire::to_value(&model.ir).unwrap();
+    let features = wire["model"]["features"].as_array_mut().unwrap();
+    let mut later = features[1].clone();
+    later["id"] = json!("f3d:model:feature#4");
+    later["ordinal"] = json!(3);
+    later["name"] = json!("Later block");
+    later["outputs"] = json!([]);
+    let ended = &mut features[2];
+    ended["outputs"] = json!(["synthetic:ring:body#1"]);
+    ended["definition"]["value"]["value"]["op"] = json!(op);
+    if symmetric {
+        ended["definition"]["value"]["value"]["extent"]["kind"] = json!("symmetric");
+    }
+    features.push(later);
+    let nests = dutchman_core::ir_wire::to_value(&based_cube_changed_later(true).ir).unwrap();
+    wire["model"]["history_bodies"] = nests["model"]["history_bodies"].clone();
+    wire["model"]["history_bodies"][0]["produced_by"] = json!("f3d:model:feature#3");
+    model.ir = dutchman_core::ir_wire::from_str(&wire.to_string()).unwrap();
+    model
+}
+
+fn curved_end_import(report: &Report) -> Option<&dutchman_core::Loss> {
+    report
+        .losses()
+        .iter()
+        .find(|loss| loss.code.as_deref() == Some("history/curved-end-imported"))
+}
+
+#[test]
+fn a_refused_curved_end_imports_its_stored_new_body_and_later_features_continue() {
+    let older = trim_extent_writer().target_version(Some("0.51.2".parse().unwrap()));
+    let (document, report) = convert(&curved_end_with_stored_result("new_body", false), &older);
+    let rows = &report.outcome().unwrap().features;
+    for row in [&rows[2], &rows[3]] {
+        assert_eq!(
+            row.status,
+            dutchman_core::FeatureStatus::Mapped,
+            "{report:?}"
+        );
+    }
+    let features = document["features"].as_array().unwrap();
+    let imported = features
+        .iter()
+        .find(|f| f["name"] == "Face extent")
+        .unwrap();
+    assert_eq!(imported["type"], "import");
+    assert!(features
+        .iter()
+        .any(|f| f["name"] == "Later block" && f["type"] == "extrude"));
+    let loss = curved_end_import(&report).unwrap();
+    assert_eq!(loss.severity, Severity::Degraded);
+    assert!(loss.subject.contains("Face extent"));
+    assert!(
+        loss.detail.contains("needs SolidCraft 0.52"),
+        "{}",
+        loss.detail
+    );
+    assert!(report
+        .losses()
+        .iter()
+        .all(|loss| loss.code.as_deref() != Some("history/body-fallback-imported")));
+
+    // A target that takes the curved end keeps the recipe.
+    let (document, report) = convert(
+        &curved_end_with_stored_result("new_body", false),
+        &trim_extent_writer(),
+    );
+    assert!(curved_end_import(&report).is_none(), "{report:?}");
+    let ended = document["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["name"] == "Face extent")
+        .unwrap();
+    assert_eq!(ended["type"], "extrude");
+}
+
+#[test]
+fn curved_end_joins_unrelated_refusals_and_missing_results_still_stop() {
+    let older = trim_extent_writer().target_version(Some("0.51.2".parse().unwrap()));
+    for op in ["join", "cut"] {
+        let (_, report) = convert(&curved_end_with_stored_result(op, false), &older);
+        assert_eq!(
+            report.outcome().unwrap().features[2].status,
+            dutchman_core::FeatureStatus::Blocked,
+            "{op}: {report:?}"
+        );
+        assert!(
+            history_line(&report).contains("curved extrude terminating face needs SolidCraft 0.52"),
+            "{op}: {}",
+            history_line(&report)
+        );
+        assert!(curved_end_import(&report).is_none());
+    }
+    // The curved end maps here; the feature is refused for its symmetric extent instead.
+    let (_, report) = convert(
+        &curved_end_with_stored_result("new_body", true),
+        &trim_extent_writer(),
+    );
+    assert_eq!(
+        report.outcome().unwrap().features[2].status,
+        dutchman_core::FeatureStatus::Blocked,
+        "{report:?}"
+    );
+    assert!(curved_end_import(&report).is_none());
+    // No stored result: the refusal reads as before.
+    let (_, report) = convert(&curved_terminal_face(), &older);
+    assert!(
+        history_line(&report).contains("curved extrude terminating face needs SolidCraft 0.52"),
+        "{}",
+        history_line(&report)
+    );
+    assert!(curved_end_import(&report).is_none());
+}
+
 #[test]
 fn planar_circular_and_mixed_boundaries_supply_extent_picks() {
     for from in [false, true] {
