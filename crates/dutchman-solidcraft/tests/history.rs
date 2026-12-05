@@ -12263,21 +12263,118 @@ fn plane_started_extrudes_start_at_the_plane_offset() {
 }
 
 #[test]
-fn plane_ended_extrudes_after_bodies_need_input_face_geometry() {
-    for (z, source) in [(10.0, None), (5.0, None), (10.0, Some("work_plane"))] {
+fn plane_ended_extrudes_after_bodies_end_at_a_blind_distance() {
+    // The second extrude starts 12 mm above the sketch and runs down. A work plane or point
+    // end becomes the blind distance from that start to the plane, so it never picks a face.
+    for (z, source, distance) in [
+        (10.0, None, "2 mm"),
+        (5.0, None, "7 mm"),
+        (10.0, Some("work_plane"), "2 mm"),
+        (5.0, Some("work_point"), "7 mm"),
+    ] {
         let model = extrude_ending_at_plane(z, source);
         let (document, report) = convert(
             &model,
-            &SolidCraftWriter::new().verification(Verification::Off),
+            &SolidCraftWriter::new()
+                .verification(Verification::Off)
+                .target_version(Some(dutchman_solidcraft::SolidCraftVersion::V0_46_0)),
         );
         let line = history_line(&report);
-        assert!(
-            line.contains("Face extent")
-                && line.contains("CADIR does not supply the input face geometry"),
-            "{line}"
-        );
-        assert_partial(&document, &report, 1);
+        assert!(line.starts_with("3 of 3 features rebuilt"), "{line}");
+        let extent = &document["features"][2]["extent"];
+        assert_eq!(extent["direction"], "negative", "{extent}");
+        assert_eq!(extent["start_offset"], "12 mm", "{extent}");
+        assert_eq!(extent["distance"], distance, "{extent}");
+        assert!(extent.get("to").is_none(), "{extent}");
+        assert!(extent.get("_plane_end").is_none(), "{extent}");
+        // Older SolidCraft releases keep the stored geometry, so only compare on 0.46 or newer.
+        if let Some(cli) = solidcraft().filter(|cli| {
+            dutchman_solidcraft::VersionGate::WorkPlaneExtent.supported(
+                dutchman_solidcraft::SolidCraftVersion::detected(&Verification::With(cli.clone())),
+            )
+        }) {
+            // The same plane as a face pick ends at the same place.
+            let face = extrude_ending_at_plane(z, Some("face_surface"));
+            let expected = volumes(&cli, &written(&face).0);
+            let actual = volumes(&cli, &written(&model).0);
+            assert!(!expected.is_empty());
+            assert_eq!(actual.len(), expected.len(), "{actual:?} {expected:?}");
+            for (actual, expected) in actual.iter().zip(&expected) {
+                assert!((actual - expected).abs() < 1e-4, "{actual} {expected}");
+            }
+        }
     }
+}
+
+#[test]
+fn two_sided_plane_ended_extrudes_after_bodies_end_at_a_blind_distance() {
+    // The second extrude runs down from 12 mm with a 1 mm blind other side. A plane end on
+    // either side becomes the distance from the start, with the blind side as `distance2`.
+    for (plane_first, z, direction, distance) in [
+        (true, 5.0, "negative", "7 mm"),
+        (false, 15.0, "positive", "3 mm"),
+    ] {
+        let mut model = extrude_ending_at_plane(z, Some("work_plane"));
+        let mut wire = dutchman_core::ir_wire::to_value(&model.ir).unwrap();
+        let definition = &mut wire["model"]["features"][2]["definition"]["value"]["value"];
+        let plane = definition["extent"]["side"].clone();
+        let blind = json!({"termination": {"kind": "blind", "length": 1.0}});
+        definition["extent"] = if plane_first {
+            json!({"kind": "two_sided", "first": plane, "second": blind})
+        } else {
+            json!({"kind": "two_sided", "first": blind, "second": plane})
+        };
+        model.ir = dutchman_core::ir_wire::from_str(&wire.to_string()).unwrap();
+        let (document, report) = convert(
+            &model,
+            &SolidCraftWriter::new()
+                .verification(Verification::Off)
+                .target_version(Some(dutchman_solidcraft::SolidCraftVersion::V0_46_0)),
+        );
+        let line = history_line(&report);
+        assert!(line.starts_with("3 of 3 features rebuilt"), "{line}");
+        let extent = &document["features"][2]["extent"];
+        assert_eq!(extent["direction"], direction, "{extent}");
+        assert_eq!(extent["start_offset"], "12 mm", "{extent}");
+        assert_eq!(extent["distance"], distance, "{extent}");
+        assert_eq!(extent["distance2"], "1 mm", "{extent}");
+        assert!(extent.get("to").is_none(), "{extent}");
+        assert!(extent.get("_plane_end").is_none(), "{extent}");
+    }
+}
+
+#[test]
+fn plane_ended_extrudes_after_bodies_refuse_a_plane_behind_the_start() {
+    // The extrude runs down from 12 mm; a plane above the start is not along its side.
+    let (document, report) = convert(
+        &extrude_ending_at_plane(15.0, Some("work_plane")),
+        &SolidCraftWriter::new()
+            .verification(Verification::Off)
+            .target_version(Some(dutchman_solidcraft::SolidCraftVersion::V0_46_0)),
+    );
+    let line = history_line(&report);
+    assert!(
+        line.contains("Face extent")
+            && line.contains("its terminating plane is not along the selected extrude side"),
+        "{line}"
+    );
+    assert_partial(&document, &report, 1);
+}
+
+#[test]
+fn plane_ended_extrudes_after_bodies_name_the_release_for_older_targets() {
+    let (document, report) = convert(
+        &extrude_ending_at_plane(10.0, Some("work_plane")),
+        &SolidCraftWriter::new()
+            .verification(Verification::Off)
+            .target_version(Some("0.45.0".parse().unwrap())),
+    );
+    let line = history_line(&report);
+    assert!(
+        line.contains("Face extent") && line.contains("requires SolidCraft 0.46 or newer"),
+        "{line}"
+    );
+    assert_partial(&document, &report, 1);
 }
 
 /// To-shape uses the same resolved face selection as to-face on the current CADIR pin.
