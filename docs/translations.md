@@ -38,6 +38,11 @@ The **These files already exist** window, shown before a conversion that would r
 the output folder, uses the catalogs for its heading, note and buttons. The reason given for each
 file, such as "not made by Dutchman", stays English for now.
 
+The **From SolidCraft** dialog, shown when SolidCraft sends a design to Dutchman, uses the
+catalogs for its title, status, the line with the save and conversion dates, and its buttons.
+The dates themselves, the Onshape status and errors from the sync engine or the system, such as
+a failed update, stay English for now.
+
 ## The files
 
 All catalogs are in `crates/dutchman-gui/locales/`:
