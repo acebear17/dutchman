@@ -170,6 +170,13 @@ fn projection_group_members_are_saved_as_projected_views() {
 #[test]
 fn free_text_notes_are_saved_on_their_sheet() {
     let Some(cli) = solidcraft() else { return };
+    let version =
+        dutchman_solidcraft::SolidCraftVersion::detected(&Verification::With(cli.clone()));
+    // The notes share the projection group's sheet, whose projected views need 0.51.
+    if version < "0.51.0".parse().unwrap() {
+        eprintln!("skipped: drawing notes are checked beside projected views from SolidCraft 0.51");
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
     let design = cube_design(dir.path());
     let mut plan = group_plan();
@@ -205,24 +212,28 @@ fn free_text_notes_are_saved_on_their_sheet() {
     assert_eq!(written.views, 3);
 
     let drawing = drawing_json(&design);
-    let notes = drawing["notes"].as_array().unwrap();
-    let texts: Vec<String> = notes
+    // SolidCraft saves notes in its own order, so they are matched by their text.
+    let mut notes: Vec<(String, &Value)> = drawing["notes"]
+        .as_array()
+        .unwrap()
         .iter()
         .map(|n| {
-            n["content"]
+            let text = n["content"]
                 .as_array()
                 .unwrap()
                 .iter()
                 .filter_map(|run| run["text"].as_str())
-                .collect()
+                .collect();
+            (text, n)
         })
         .collect();
-    assert_eq!(texts, ["Synthetic cube\n10 mm", "ACME"], "{drawing}");
-    assert_eq!(notes[0]["align"], "centre", "{drawing}");
-    assert_eq!(
-        notes[0]["at"],
-        serde_json::json!([300.0, 40.0]),
-        "{drawing}"
-    );
-    assert_eq!(notes[0]["cap_mm"], 3.5, "{drawing}");
+    notes.sort_by(|a, b| a.0.cmp(&b.0));
+    let texts: Vec<&str> = notes.iter().map(|(text, _)| text.as_str()).collect();
+    assert_eq!(texts, ["ACME", "Synthetic cube\n10 mm"], "{drawing}");
+    let (plain, sized) = (notes[0].1, notes[1].1);
+    assert_eq!(sized["align"], "centre", "{drawing}");
+    assert_eq!(sized["at"], serde_json::json!([300.0, 40.0]), "{drawing}");
+    assert_eq!(sized["cap_mm"], 3.5, "{drawing}");
+    assert_eq!(plain["at"], serde_json::json!([60.0, 40.0]), "{drawing}");
+    assert!(plain.get("cap_mm").is_none(), "{drawing}");
 }
