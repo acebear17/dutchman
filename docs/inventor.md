@@ -41,8 +41,9 @@ end maps when the plane is a face's surface (its `source` is `face_surface`): a 
 pick of that face ends at the same plane. Other plane ends after earlier geometry (a work
 plane or point) map as a blind distance from the extrude's start to the plane, so the extrude
 keeps its history without picking a face that may not exist then. They need SolidCraft 0.46
-or newer; older targets keep the stored geometry and name the release. Changing the work
-plane later does not move that end. A `from_plane` start parallel to the
+or newer, on either side of a two-sided extrude whose other side is blind; older targets
+keep the stored geometry and name the release. Changing the work plane later does not move
+that end. A `from_plane` start parallel to the
 sketch maps as a start offset along the sketch normal. Tilted plane ends and native,
 generated, or historical vertex selections are not supported yet. Symmetric To Object ends
 and non-blind ends against the sketch normal on two-sided extrudes remain unsupported.

@@ -12285,6 +12285,52 @@ fn plane_ended_extrudes_after_bodies_end_at_a_blind_distance() {
         assert_eq!(extent["distance"], distance, "{extent}");
         assert!(extent.get("to").is_none(), "{extent}");
         assert!(extent.get("_plane_end").is_none(), "{extent}");
+        if let Some(cli) = solidcraft() {
+            // The same plane as a face pick ends at the same place.
+            let face = extrude_ending_at_plane(z, Some("face_surface"));
+            let expected = volumes(&cli, &written(&face).0);
+            let actual = volumes(&cli, &written(&model).0);
+            assert!(!expected.is_empty());
+            assert_eq!(actual.len(), expected.len(), "{actual:?} {expected:?}");
+            for (actual, expected) in actual.iter().zip(&expected) {
+                assert!((actual - expected).abs() < 1e-4, "{actual} {expected}");
+            }
+        }
+    }
+}
+
+#[test]
+fn two_sided_plane_ended_extrudes_after_bodies_end_at_a_blind_distance() {
+    // The second extrude runs down from 12 mm with a 1 mm blind other side. A plane end on
+    // either side becomes the distance from the start, with the blind side as `distance2`.
+    for (plane_first, z, direction, distance) in [
+        (true, 5.0, "negative", "7 mm"),
+        (false, 15.0, "positive", "3 mm"),
+    ] {
+        let mut model = extrude_ending_at_plane(z, Some("work_plane"));
+        let mut wire = dutchman_core::ir_wire::to_value(&model.ir).unwrap();
+        let definition = &mut wire["model"]["features"][2]["definition"]["value"]["value"];
+        let plane = definition["extent"]["side"].clone();
+        let blind = json!({"termination": {"kind": "blind", "length": 1.0}});
+        definition["extent"] = if plane_first {
+            json!({"kind": "two_sided", "first": plane, "second": blind})
+        } else {
+            json!({"kind": "two_sided", "first": blind, "second": plane})
+        };
+        model.ir = dutchman_core::ir_wire::from_str(&wire.to_string()).unwrap();
+        let (document, report) = convert(
+            &model,
+            &SolidCraftWriter::new().verification(Verification::Off),
+        );
+        let line = history_line(&report);
+        assert!(line.starts_with("3 of 3 features rebuilt"), "{line}");
+        let extent = &document["features"][2]["extent"];
+        assert_eq!(extent["direction"], direction, "{extent}");
+        assert_eq!(extent["start_offset"], "12 mm", "{extent}");
+        assert_eq!(extent["distance"], distance, "{extent}");
+        assert_eq!(extent["distance2"], "1 mm", "{extent}");
+        assert!(extent.get("to").is_none(), "{extent}");
+        assert!(extent.get("_plane_end").is_none(), "{extent}");
     }
 }
 
