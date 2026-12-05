@@ -2430,7 +2430,8 @@ history notes. Consumers must not interpret a non-null reason as a blocked statu
 
 History mapping reports `history/terminal-cylinder-axis`, `history/curved-face-hole`,
 `history/through-all-body-unresolved`, `history/face-extrude-object`,
-`history/fillet-construction-unresolved`, and `history/thread-unit-mismatch` as
+`history/fillet-construction-unresolved`, `history/fillet-edge-ambiguous`, and
+`history/thread-unit-mismatch` as
 Degraded map-stage losses when these constructions stop editable replay. Their
 messages retain the mapper's reason and explain the missing construction evidence.
 The imported final geometry and existing history stop are unchanged. These are

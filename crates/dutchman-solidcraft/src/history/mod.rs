@@ -1731,7 +1731,9 @@ fn map_into(
         let blends = ctx.blends.len();
         let terminal_faces = ctx.terminal_faces.len();
         ctx.curved_end = false;
-        let mapped = if let Some(reason) = base::undecoded_wall(feature, source_losses) {
+        let mapped = if let Some(reason) = base::undecoded_wall(feature, source_losses)
+            .or_else(|| base::ambiguous_fillet_edge(feature, source_losses))
+        {
             Err(reason)
         } else {
             infer::map(
