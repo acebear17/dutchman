@@ -12263,21 +12263,61 @@ fn plane_started_extrudes_start_at_the_plane_offset() {
 }
 
 #[test]
-fn plane_ended_extrudes_after_bodies_need_input_face_geometry() {
-    for (z, source) in [(10.0, None), (5.0, None), (10.0, Some("work_plane"))] {
+fn plane_ended_extrudes_after_bodies_end_at_a_blind_distance() {
+    // The second extrude starts 12 mm above the sketch and runs down. A work plane or point
+    // end becomes the blind distance from that start to the plane, so it never picks a face.
+    for (z, source, distance) in [
+        (10.0, None, "2 mm"),
+        (5.0, None, "7 mm"),
+        (10.0, Some("work_plane"), "2 mm"),
+        (5.0, Some("work_point"), "7 mm"),
+    ] {
         let model = extrude_ending_at_plane(z, source);
         let (document, report) = convert(
             &model,
             &SolidCraftWriter::new().verification(Verification::Off),
         );
         let line = history_line(&report);
-        assert!(
-            line.contains("Face extent")
-                && line.contains("CADIR does not supply the input face geometry"),
-            "{line}"
-        );
-        assert_partial(&document, &report, 1);
+        assert!(line.starts_with("3 of 3 features rebuilt"), "{line}");
+        let extent = &document["features"][2]["extent"];
+        assert_eq!(extent["direction"], "negative", "{extent}");
+        assert_eq!(extent["start_offset"], "12 mm", "{extent}");
+        assert_eq!(extent["distance"], distance, "{extent}");
+        assert!(extent.get("to").is_none(), "{extent}");
+        assert!(extent.get("_plane_end").is_none(), "{extent}");
     }
+}
+
+#[test]
+fn plane_ended_extrudes_after_bodies_refuse_a_plane_behind_the_start() {
+    // The extrude runs down from 12 mm; a plane above the start is not along its side.
+    let (document, report) = convert(
+        &extrude_ending_at_plane(15.0, Some("work_plane")),
+        &SolidCraftWriter::new().verification(Verification::Off),
+    );
+    let line = history_line(&report);
+    assert!(
+        line.contains("Face extent")
+            && line.contains("its terminating plane is not along the selected extrude side"),
+        "{line}"
+    );
+    assert_partial(&document, &report, 1);
+}
+
+#[test]
+fn plane_ended_extrudes_after_bodies_name_the_release_for_older_targets() {
+    let (document, report) = convert(
+        &extrude_ending_at_plane(10.0, Some("work_plane")),
+        &SolidCraftWriter::new()
+            .verification(Verification::Off)
+            .target_version(Some("0.45.0".parse().unwrap())),
+    );
+    let line = history_line(&report);
+    assert!(
+        line.contains("Face extent") && line.contains("requires SolidCraft 0.46 or newer"),
+        "{line}"
+    );
+    assert_partial(&document, &report, 1);
 }
 
 /// To-shape uses the same resolved face selection as to-face on the current CADIR pin.
