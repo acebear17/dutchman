@@ -505,6 +505,10 @@ pub enum VersionGate {
     /// (solidcraft#20136). No release carries it yet, so it has no minimum version and no
     /// known target supports it. When a release does, give it that release here.
     UnifiedThread,
+    /// Extrude ends at a work plane or point after earlier geometry, written as a blind
+    /// distance from the extrude's start to the plane. Blind extents predate the window; the
+    /// gate starts at the oldest release of the support window.
+    WorkPlaneExtent,
 }
 
 impl VersionGate {
@@ -531,6 +535,7 @@ impl VersionGate {
             Self::RemoveBody => SolidCraftVersion::V0_40_0,
             Self::ScopedBodies => SolidCraftVersion::V0_44_0,
             Self::ClosedCircleBlend | Self::SpatialHoleLocations => SolidCraftVersion::V0_44_1,
+            Self::WorkPlaneExtent => SolidCraftVersion::V0_46_0,
         }
     }
 
@@ -621,6 +626,8 @@ impl SolidCraftVersion {
     /// First release with inch Unified (UNC, UNF) thread designations.
     pub const V0_51_2: Self = Self([0, 51, 2]);
     pub const V0_50_0: Self = Self([0, 50, 0]);
+    /// The oldest release of the support window when work-plane extrude ends were mapped.
+    pub const V0_46_0: Self = Self([0, 46, 0]);
 
     /// Release used to prove profiles from resolved sketch features.
     pub const V0_45_0: Self = Self([0, 45, 0]);
@@ -860,25 +867,18 @@ fn registered() -> Option<PathBuf> {
 fn reg_query(key: &str, name: &str, view: &str) -> Option<String> {
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt;
         // No console window flashing up from the desktop app.
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         let reg = std::env::var_os("SystemRoot")
             .map(|root| Path::new(&root).join("System32").join("reg.exe"))
             .unwrap_or_else(|| PathBuf::from("reg"));
-        let mut command = Command::new(reg);
+        let mut command = dutchman_core::background_command(reg);
         command.arg("query").arg(key);
         if name == "(Default)" {
             command.arg("/ve");
         } else {
             command.arg("/v").arg(name);
         }
-        let output = command
-            .arg(view)
-            .stdin(Stdio::null())
-            .creation_flags(CREATE_NO_WINDOW)
-            .output()
-            .ok()?;
+        let output = command.arg(view).stdin(Stdio::null()).output().ok()?;
         output
             .status
             .success()
@@ -1136,7 +1136,7 @@ fn blocked_failure(cli: &Path) -> Option<String> {
     {
         let resolved = std::fs::canonicalize(cli).ok();
         let app = enclosing_app(resolved.as_deref().unwrap_or(cli))?;
-        let output = Command::new("/usr/bin/xattr")
+        let output = dutchman_core::background_command("/usr/bin/xattr")
             .arg("-p")
             .arg("com.apple.quarantine")
             .arg(app)
@@ -2833,8 +2833,7 @@ pub(crate) fn spawn(
 ) -> std::io::Result<std::process::Child> {
     let mut tries = 0;
     loop {
-        let mut command = Command::new(cli);
-        hide_console(&mut command);
+        let mut command = dutchman_core::background_command(cli);
         configure(&mut command);
         match command.spawn() {
             Err(err)

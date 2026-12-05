@@ -1433,7 +1433,11 @@ Reason codes: `drawing.format.not_decoded`, `drawing.format.content_mismatch`,
 `drawing.annotation.unsupported`, `drawing.template.not_carried`, `drawing.write.unavailable`,
 `drawing.write.refused`, `drawing.write.no_design`, `drawing.limit`,
 `drawing.view.written_as_base` (Info: a projection group's view is written as a view of its
-own, not projected from its group's front view). A `message` is one
+own, not projected from its group's front view), `drawing.note.not_written` (a free text
+note's text or place was not read, it has no text, or it is too long),
+`drawing.note.rotation_dropped` (Degraded: a rotated note is written level),
+`drawing.note.style_not_carried` (Info, once per drawing: notes use SolidCraft's drawing font
+and a capital height of 0.7 of the source text size). A `message` is one
 line with no path and no sheet or view name; names go in `item`.
 
 For FreeCAD TechDraw to SolidCraft, `drawing.dimension.unsupported` and
@@ -1441,7 +1445,9 @@ For FreeCAD TechDraw to SolidCraft, `drawing.dimension.unsupported` and
 rather than combining all dimensions or annotations into a count-only loss. Dimension messages
 distinguish missing or ambiguous semantic records, absent model references, and source
 references whose SolidCraft geometry-name mapping is not supported yet. Counts retain their
-existing meaning; no associative dimensions are reported as written.
+existing meaning; no associative dimensions are reported as written. `annotations.written`
+counts the notes in the saved drawing: free text annotations are written as notes, and rich
+text annotations, balloons, symbols, images and leaders are not written yet.
 
 `views.by_kind.other` and `model.source` are present for every report; for the formats
 that are not decoded, every count is 0 and `model.source` is `null`. `views.read` counts
@@ -2106,6 +2112,12 @@ usual refusal.
 These rows count as mapped and rebuilt, like Base Feature Imports. The source must
 supply a unique history body produced by the feature, or its final output body with
 no later active modification. Joins, cuts and intersections remain blockers.
+
+`history/curved-end-imported` is a `Degraded` loss naming a new-body extrude in `subject`
+whose to-face or to-shape end on one curved face could not map. Its stored result becomes a
+timeline Import exactly as for `history/body-fallback-imported`, the feature row has status
+`mapped`, and `detail` keeps the refusal reason. Joins, cuts and extrudes with no stored
+result keep their usual refusal.
 
 ### History output links (additive to version 1)
 

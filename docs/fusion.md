@@ -22,11 +22,12 @@ starts remain not supported yet.
 Independent F3Z member decodes state their own document root, so minimum-reproduction
 checks validate each member as a complete document.
 
-Face partitions made by one datum plane can retain editable history on SolidCraft
-0.52 or newer for surface intersection with an extended tool, when the historical input faces
-have resolved boundaries and lie
-on one uniquely named earlier body. Other splitting tools and incomplete face
-selections retain the imported final shape with a named reason.
+Face partitions made by one datum plane, or by flat faces of the input that lie on one plane,
+can retain editable history on SolidCraft 0.52 or newer for surface intersection with an
+extended tool, when the historical input faces have resolved boundaries and lie on one
+uniquely named earlier body. A flat tool face extended is its plane, so the partition is
+written as a split by that plane. Sketch, edge, and curved-face tools, several planes, and
+incomplete face selections retain the imported final shape with a named reason.
 
 Linked components whose designs are absent from the file are left out and reported,
 including unresolved placeholders in definition-owned product structure. Export the
@@ -364,10 +365,11 @@ SolidCraft region; unavailable or ambiguous boundaries remain history blockers.
 
 Resolved `to_plane` extrude ends map before any body-building feature when the terminating
 plane is parallel to the sketch. The plane origin becomes a fixed SolidCraft To Object point;
-a construction plane or body face need not exist there. After earlier geometry, `to_plane`
-ends are not supported yet: SolidCraft can reinterpret a point on an existing face as a
-different end, and CADIR supplies no input face geometry to prove which face exists then.
-Final-body faces cannot establish that timeline state. Tilted plane ends and native,
+a construction plane or body face need not exist there. After earlier geometry, a `to_plane`
+end on a face's surface maps as a pick of that face; other plane ends (a construction plane
+or point) map as a blind distance from the extrude's start to the plane, on SolidCraft 0.46
+or newer, on either side of a two-sided extrude whose other side is blind. Older targets keep
+the stored geometry and name the release. Tilted plane ends and native,
 generated, or historical vertex selections are not supported yet. Symmetric To Object ends
 remain unsupported. A two-sided extrude whose end against the sketch normal reaches a face or
 plane, with a blind other side, runs against the normal to that end with the blind side as its
@@ -388,7 +390,7 @@ circular arcs and full circles in one plane, chains them into closed loops (a lo
 is a hole) and writes a sketch of them on that plane, ahead of the extrude, taking every
 profile. The extrude runs along the face's outward normal, which only the body knows: after
 SolidCraft has replayed the history before the extrude, Dutchman finds the face among the
-rebuilt faces (same plane, same area, every boundary edge on it and named for it; SolidCraft reports
+rebuilt faces (same plane, same area, every boundary edge on it, whether named for that face, for an earlier feature or the imported body, or not named at all; SolidCraft reports
 a curved edge from its mesh, so an arc counts as found when the pieces it reports, a single chord
 for a small rounded corner, span the arc's whole turn about its center) and mirrors the
 sketch if it was written on the inner side; fillets and chamfers after a mirrored sketch are then
@@ -971,6 +973,13 @@ history body for the feature, the feature is refused: the source stores the body
 ends, so neither a stored result nor a profile read from the faces of that body can be proven. The
 reason keeps the original refusal first, says the source states no sketch for the profile, and names
 the later feature that changes the body.
+
+A new-body extrude that ends on a curved face Dutchman cannot rebuild for the target (a
+surface kind other than a cylinder, cone, sphere or torus, a target older than SolidCraft
+0.52, or a face it cannot pin down) is also written as its stored result: the source's
+history body for that feature, or its final body when no later feature changes it. The
+Degraded loss `history/curved-end-imported` keeps the refusal reason, and later features
+continue. Joins, cuts and extrudes with no stored result still stop there.
 
 Fusion thread construction records carry a designation, nominal-size text, profile/type,
 physical pitch, and, in extended records, class and hand controls. The cosmetic mapper reads
