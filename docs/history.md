@@ -319,7 +319,12 @@ chain direction. Their radius positions need a binding to an ordered, directed i
 carrier sample order alone does not establish that binding. A fillet with several radius
 groups becomes one SolidCraft blend per group,
 in the source's order; a later group's straight edge may be shorter than the source edge where
-an earlier group rounded its end. Final-body edge selections never stand in for input geometry.
+an earlier group rounded its end. Final-body edge selections never stand in for input geometry. A fillet whose decoder
+loss says it picked one of its edges as the likeliest of several possible edges
+(`history.fillet-edge-ambiguous`, named with that fillet's id) is refused before mapping with the
+Degraded loss `history/fillet-edge-ambiguous`: a mirror-image edge rounds to the same volume, area
+and bounds, so the final comparison cannot always catch a wrong pick. An edge inferred from its only
+candidate still maps and is proven as usual.
 
 For targets 0.44 and newer, a sweep path can name connected topological edges from its
 own input state. Resolved edges are preserved only from one hidden earlier dependency
