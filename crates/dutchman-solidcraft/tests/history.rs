@@ -12275,7 +12275,9 @@ fn plane_ended_extrudes_after_bodies_end_at_a_blind_distance() {
         let model = extrude_ending_at_plane(z, source);
         let (document, report) = convert(
             &model,
-            &SolidCraftWriter::new().verification(Verification::Off),
+            &SolidCraftWriter::new()
+                .verification(Verification::Off)
+                .target_version(Some(dutchman_solidcraft::SolidCraftVersion::V0_46_0)),
         );
         let line = history_line(&report);
         assert!(line.starts_with("3 of 3 features rebuilt"), "{line}");
@@ -12285,7 +12287,12 @@ fn plane_ended_extrudes_after_bodies_end_at_a_blind_distance() {
         assert_eq!(extent["distance"], distance, "{extent}");
         assert!(extent.get("to").is_none(), "{extent}");
         assert!(extent.get("_plane_end").is_none(), "{extent}");
-        if let Some(cli) = solidcraft() {
+        // Older SolidCraft releases keep the stored geometry, so only compare on 0.46 or newer.
+        if let Some(cli) = solidcraft().filter(|cli| {
+            dutchman_solidcraft::VersionGate::WorkPlaneExtent.supported(
+                dutchman_solidcraft::SolidCraftVersion::detected(&Verification::With(cli.clone())),
+            )
+        }) {
             // The same plane as a face pick ends at the same place.
             let face = extrude_ending_at_plane(z, Some("face_surface"));
             let expected = volumes(&cli, &written(&face).0);
@@ -12320,7 +12327,9 @@ fn two_sided_plane_ended_extrudes_after_bodies_end_at_a_blind_distance() {
         model.ir = dutchman_core::ir_wire::from_str(&wire.to_string()).unwrap();
         let (document, report) = convert(
             &model,
-            &SolidCraftWriter::new().verification(Verification::Off),
+            &SolidCraftWriter::new()
+                .verification(Verification::Off)
+                .target_version(Some(dutchman_solidcraft::SolidCraftVersion::V0_46_0)),
         );
         let line = history_line(&report);
         assert!(line.starts_with("3 of 3 features rebuilt"), "{line}");
@@ -12339,7 +12348,9 @@ fn plane_ended_extrudes_after_bodies_refuse_a_plane_behind_the_start() {
     // The extrude runs down from 12 mm; a plane above the start is not along its side.
     let (document, report) = convert(
         &extrude_ending_at_plane(15.0, Some("work_plane")),
-        &SolidCraftWriter::new().verification(Verification::Off),
+        &SolidCraftWriter::new()
+            .verification(Verification::Off)
+            .target_version(Some(dutchman_solidcraft::SolidCraftVersion::V0_46_0)),
     );
     let line = history_line(&report);
     assert!(
