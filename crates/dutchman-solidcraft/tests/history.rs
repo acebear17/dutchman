@@ -15354,6 +15354,19 @@ fn solidcraft_chamfers_lines_and_an_arc_at_45_degrees() {
         .iter()
         .filter(|f| f["type"] == "chamfer")
         .collect();
+    if !dutchman_solidcraft::VersionGate::SquareFaceChamfer.supported(
+        dutchman_solidcraft::SolidCraftVersion::detected(&Verification::With(cli.clone())),
+    ) {
+        // Older releases keep the original geometry and name the release the chamfer needs.
+        assert!(chamfers.is_empty(), "{report:?}");
+        assert!(
+            history_line(&report).contains(
+                "45-degree distance-and-angle chamfers on open circular arcs need SolidCraft 0.46 or newer"
+            ),
+            "{report:?}"
+        );
+        return;
+    }
     assert_eq!(chamfers.len(), 1, "{report:?}");
     assert_eq!(chamfers[0]["distance"], "1 mm", "{report:?}");
     assert_eq!(chamfers[0]["edges"].as_array().unwrap().len(), 3);
