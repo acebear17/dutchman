@@ -26074,6 +26074,183 @@ fn split_face_history_does_not_guess_projection_or_tool_extension() {
     }
 }
 
+/// The cube's top face split by tool faces of the same input topology instead of a datum
+/// plane. Each tool is a quadrilateral across y0..y1 and z 0..10 on the plane x = `bottom`,
+/// except that its corner at (y1, z = 10) lies at x = `top`; it is flat when they are equal.
+fn faces_split_face(tools: &[(f64, f64, f64, f64)]) -> Model {
+    let state = "test:face:feature-input#3";
+    let model = face_extrude(true, |definition| {
+        *definition = json!({"kind": "split_face", "value": {
+            "method": {"kind": "surface_intersection", "extend": true},
+            "targets": {"kind": "historical", "value": {
+                "state": state, "faces": ["test:face:historical-face#target"],
+                "native": "synthetic selection"}},
+            "tool": {"kind": "native", "value": "replaced below"}
+        }});
+    });
+    let mut wire = dutchman_core::ir_wire::to_value(&model.ir).unwrap();
+    let topology = &mut wire["model"]["feature_input_topologies"][0];
+    let mut names = Vec::new();
+    for (n, &(bottom, top, y0, y1)) in tools.iter().enumerate() {
+        let face = format!("test:face:historical-face#tool{n}");
+        let corners = [
+            (bottom, y0, 0.0),
+            (bottom, y1, 0.0),
+            (top, y1, 10.0),
+            (bottom, y0, 10.0),
+        ];
+        for k in 0..4 {
+            let (a, b) = (corners[k], corners[(k + 1) % 4]);
+            let chord = [b.0 - a.0, b.1 - a.1, b.2 - a.2];
+            let length = (chord[0].powi(2) + chord[1].powi(2) + chord[2].powi(2)).sqrt();
+            let point = |c: (f64, f64, f64)| json!({"x": c.0, "y": c.1, "z": c.2});
+            let edge = format!("test:face:historical-edge#tool{n}{k}");
+            let side = format!("test:face:historical-face#tool-side{n}{k}");
+            topology["edge_geometry"].as_array_mut().unwrap().push(json!({
+                "edge": edge,
+                "interior": point(((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0, (a.2 + b.2) / 2.0)),
+                "start": point(a), "end": point(b), "supports": [],
+                "tangent": {"x": chord[0] / length, "y": chord[1] / length, "z": chord[2] / length},
+                "faces": [face, side],
+            }));
+            topology["edges"].as_array_mut().unwrap().push(json!(edge));
+            topology["faces"].as_array_mut().unwrap().push(json!(side));
+        }
+        topology["faces"].as_array_mut().unwrap().push(json!(face));
+        names.push(face);
+    }
+    let feature = wire["model"]["features"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|f| f["definition"]["value"]["kind"] == "split_face")
+        .unwrap();
+    feature["definition"]["value"]["value"]["tool"] = json!({"kind": "faces", "value": {
+        "kind": "historical", "value": {
+            "state": state, "faces": names, "native": "synthetic selection"}}});
+    Model {
+        ir: dutchman_core::ir_wire::from_str(&wire.to_string()).unwrap(),
+        ..model
+    }
+}
+
+fn split_face_writer() -> SolidCraftWriter {
+    SolidCraftWriter::new()
+        .verification(Verification::Off)
+        .target_version(Some(dutchman_solidcraft::SolidCraftVersion::V0_52_0))
+}
+
+#[test]
+fn split_face_history_maps_flat_tool_faces_to_their_plane() {
+    for tools in [
+        vec![(4.0, 4.0, 0.0, 10.0)],
+        vec![(4.0, 4.0, 0.0, 4.0), (4.0, 4.0, 6.0, 10.0)],
+    ] {
+        let model = faces_split_face(&tools);
+        let writer = split_face_writer();
+        let (document, report) = convert(&model, &writer);
+        let split = document["features"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["type"] == "split_face")
+            .unwrap_or_else(|| panic!("{}", history_line(&report)));
+        // The plane x = 4: its origin lies on it and both in-plane axes have no x part.
+        let frame = &split["plane"]["plane"];
+        assert!(
+            (frame["origin"][0].as_f64().unwrap() - 4.0).abs() < 1e-9,
+            "{frame}"
+        );
+        for axis in ["x_dir", "y_dir"] {
+            assert!(frame[axis][0].as_f64().unwrap().abs() < 1e-9, "{frame}");
+        }
+        assert_eq!(split["faces"].as_array().unwrap().len(), 1);
+        assert!(split["body"].is_string());
+        assert!(split.get("tool").is_none() && split.get("sketch").is_none());
+        let Some(cli) = solidcraft() else { continue };
+        if dutchman_solidcraft::SolidCraftVersion::detected(&Verification::With(cli.clone()))
+            < dutchman_solidcraft::SolidCraftVersion::V0_52_0
+        {
+            eprintln!("skipped: split face round trips need SolidCraft 0.52 or newer");
+            return;
+        }
+        let evaluated = evaluated(&cli, &written_with(&model, &writer).0);
+        let got = evaluated["bodies"].as_array().unwrap();
+        assert_eq!(got.len(), 1);
+        assert!(
+            (got[0]["volume_mm3"].as_f64().unwrap() - 1000.0).abs() < 1e-4,
+            "{got:?}"
+        );
+        assert_eq!(
+            got[0]["faces"], 7,
+            "the top face must be partitioned: {got:?}"
+        );
+    }
+}
+
+#[test]
+fn split_face_history_refuses_tool_faces_it_cannot_extend_to_one_plane() {
+    for (tools, expected) in [
+        (
+            vec![(4.0, 5.0, 0.0, 10.0)],
+            "splitting input faces by a face that is not flat",
+        ),
+        (
+            vec![(4.0, 4.0, 0.0, 4.0), (6.0, 6.0, 6.0, 10.0)],
+            "splitting input faces by faces that do not lie on one plane",
+        ),
+    ] {
+        let (document, report) = convert(&faces_split_face(&tools), &split_face_writer());
+        assert!(!document["features"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f["type"] == "split_face"));
+        let reason = history_line(&report);
+        assert!(reason.contains(expected), "{reason}");
+    }
+}
+
+#[test]
+fn split_face_history_refuses_unresolved_tool_faces_and_unextended_tools() {
+    let model = faces_split_face(&[(4.0, 4.0, 0.0, 10.0)]);
+    let wire = dutchman_core::ir_wire::to_value(&model.ir).unwrap();
+    for (path, value, expected) in [
+        (
+            "/tool/value",
+            json!({"kind": "historical_partial", "value": {
+                "state": "test:face:feature-input#3", "faces": [],
+                "unresolved": ["op:1"], "native": "synthetic selection"}}),
+            "not resolved in its input topology",
+        ),
+        ("/tool/value", cube_faces(&["right"]), "splitting face"),
+        ("/method/extend", json!(false), "projection methods"),
+    ] {
+        let mut changed = wire.clone();
+        let split = changed["model"]["features"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|f| f["definition"]["value"]["kind"] == "split_face")
+            .unwrap();
+        *split["definition"]["value"]["value"]
+            .pointer_mut(path)
+            .unwrap() = value;
+        let changed = Model {
+            ir: dutchman_core::ir_wire::from_str(&changed.to_string()).unwrap(),
+            ..model.clone()
+        };
+        let (document, report) = convert(&changed, &split_face_writer());
+        assert!(!document["features"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f["type"] == "split_face"));
+        let reason = history_line(&report);
+        assert!(reason.contains(expected), "{path}: {reason}");
+    }
+}
+
 #[test]
 fn through_all_cuts_accept_unique_generated_result_bodies() {
     const CUT_SKETCH: &str = "test:generated:sketch#cut";
