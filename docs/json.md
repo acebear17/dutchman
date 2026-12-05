@@ -2107,6 +2107,12 @@ These rows count as mapped and rebuilt, like Base Feature Imports. The source mu
 supply a unique history body produced by the feature, or its final output body with
 no later active modification. Joins, cuts and intersections remain blockers.
 
+`history/curved-end-imported` is a `Degraded` loss naming a new-body extrude in `subject`
+whose to-face or to-shape end on one curved face could not map. Its stored result becomes a
+timeline Import exactly as for `history/body-fallback-imported`, the feature row has status
+`mapped`, and `detail` keeps the refusal reason. Joins, cuts and extrudes with no stored
+result keep their usual refusal.
+
 ### History output links (additive to version 1)
 
 History feature rows optionally include `source_id`, the source feature's string id

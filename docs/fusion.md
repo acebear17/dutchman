@@ -974,6 +974,13 @@ ends, so neither a stored result nor a profile read from the faces of that body 
 reason keeps the original refusal first, says the source states no sketch for the profile, and names
 the later feature that changes the body.
 
+A new-body extrude that ends on a curved face Dutchman cannot rebuild for the target (a
+surface kind other than a cylinder, cone, sphere or torus, a target older than SolidCraft
+0.52, or a face it cannot pin down) is also written as its stored result: the source's
+history body for that feature, or its final body when no later feature changes it. The
+Degraded loss `history/curved-end-imported` keeps the refusal reason, and later features
+continue. Joins, cuts and extrudes with no stored result still stop there.
+
 Fusion thread construction records carry a designation, nominal-size text, profile/type,
 physical pitch, and, in extended records, class and hand controls. The cosmetic mapper reads
 the designation, numeric `diameter`, string `standard`, pitch and extent from CADIR. It does
