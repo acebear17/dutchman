@@ -364,10 +364,11 @@ SolidCraft region; unavailable or ambiguous boundaries remain history blockers.
 
 Resolved `to_plane` extrude ends map before any body-building feature when the terminating
 plane is parallel to the sketch. The plane origin becomes a fixed SolidCraft To Object point;
-a construction plane or body face need not exist there. After earlier geometry, `to_plane`
-ends are not supported yet: SolidCraft can reinterpret a point on an existing face as a
-different end, and CADIR supplies no input face geometry to prove which face exists then.
-Final-body faces cannot establish that timeline state. Tilted plane ends and native,
+a construction plane or body face need not exist there. After earlier geometry, a `to_plane`
+end on a face's surface maps as a pick of that face; other plane ends (a construction plane
+or point) map as a blind distance from the extrude's start to the plane, on SolidCraft 0.46
+or newer, on either side of a two-sided extrude whose other side is blind. Older targets keep
+the stored geometry and name the release. Tilted plane ends and native,
 generated, or historical vertex selections are not supported yet. Symmetric To Object ends
 remain unsupported. A two-sided extrude whose end against the sketch normal reaches a face or
 plane, with a blind other side, runs against the normal to that end with the blind side as its
@@ -388,7 +389,7 @@ circular arcs and full circles in one plane, chains them into closed loops (a lo
 is a hole) and writes a sketch of them on that plane, ahead of the extrude, taking every
 profile. The extrude runs along the face's outward normal, which only the body knows: after
 SolidCraft has replayed the history before the extrude, Dutchman finds the face among the
-rebuilt faces (same plane, same area, every boundary edge on it and named for it; SolidCraft reports
+rebuilt faces (same plane, same area, every boundary edge on it, whether named for that face, for an earlier feature or the imported body, or not named at all; SolidCraft reports
 a curved edge from its mesh, so an arc counts as found when the pieces it reports, a single chord
 for a small rounded corner, span the arc's whole turn about its center) and mirrors the
 sketch if it was written on the inner side; fillets and chamfers after a mirrored sketch are then

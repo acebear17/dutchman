@@ -338,8 +338,9 @@ parallel plane. Before any body-building feature, a plane end uses its origin as
 To Object point (SolidCraft accepts a free point without a construction plane or body face).
 After earlier geometry, a `to_plane` end whose plane is a face's surface (`source:
 face_surface`) uses the same point, since a pick of that face ends at the same plane; other
-`to_plane` ends wait on input face geometry: SolidCraft may reinterpret a point as a body
-face, and final-body faces cannot prove the timeline state. A parallel `from_plane` start
+`to_plane` ends (a work plane or point) become a blind distance from the extrude's start to
+the plane (`VersionGate::WorkPlaneExtent`, 0.46): a To Object point there could be
+reinterpreted as a body face, and datum planes build no SolidCraft reference to end at. A parallel `from_plane` start
 becomes a start offset along the sketch normal. Two-sided extrudes may use a non-blind positive-normal end when
 the negative-normal end is blind.
 Extrudes map as new body, join, cut or intersect (a new body keeps its source name and color);

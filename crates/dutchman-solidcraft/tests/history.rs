@@ -12263,21 +12263,118 @@ fn plane_started_extrudes_start_at_the_plane_offset() {
 }
 
 #[test]
-fn plane_ended_extrudes_after_bodies_need_input_face_geometry() {
-    for (z, source) in [(10.0, None), (5.0, None), (10.0, Some("work_plane"))] {
+fn plane_ended_extrudes_after_bodies_end_at_a_blind_distance() {
+    // The second extrude starts 12 mm above the sketch and runs down. A work plane or point
+    // end becomes the blind distance from that start to the plane, so it never picks a face.
+    for (z, source, distance) in [
+        (10.0, None, "2 mm"),
+        (5.0, None, "7 mm"),
+        (10.0, Some("work_plane"), "2 mm"),
+        (5.0, Some("work_point"), "7 mm"),
+    ] {
         let model = extrude_ending_at_plane(z, source);
         let (document, report) = convert(
             &model,
-            &SolidCraftWriter::new().verification(Verification::Off),
+            &SolidCraftWriter::new()
+                .verification(Verification::Off)
+                .target_version(Some(dutchman_solidcraft::SolidCraftVersion::V0_46_0)),
         );
         let line = history_line(&report);
-        assert!(
-            line.contains("Face extent")
-                && line.contains("CADIR does not supply the input face geometry"),
-            "{line}"
-        );
-        assert_partial(&document, &report, 1);
+        assert!(line.starts_with("3 of 3 features rebuilt"), "{line}");
+        let extent = &document["features"][2]["extent"];
+        assert_eq!(extent["direction"], "negative", "{extent}");
+        assert_eq!(extent["start_offset"], "12 mm", "{extent}");
+        assert_eq!(extent["distance"], distance, "{extent}");
+        assert!(extent.get("to").is_none(), "{extent}");
+        assert!(extent.get("_plane_end").is_none(), "{extent}");
+        // Older SolidCraft releases keep the stored geometry, so only compare on 0.46 or newer.
+        if let Some(cli) = solidcraft().filter(|cli| {
+            dutchman_solidcraft::VersionGate::WorkPlaneExtent.supported(
+                dutchman_solidcraft::SolidCraftVersion::detected(&Verification::With(cli.clone())),
+            )
+        }) {
+            // The same plane as a face pick ends at the same place.
+            let face = extrude_ending_at_plane(z, Some("face_surface"));
+            let expected = volumes(&cli, &written(&face).0);
+            let actual = volumes(&cli, &written(&model).0);
+            assert!(!expected.is_empty());
+            assert_eq!(actual.len(), expected.len(), "{actual:?} {expected:?}");
+            for (actual, expected) in actual.iter().zip(&expected) {
+                assert!((actual - expected).abs() < 1e-4, "{actual} {expected}");
+            }
+        }
     }
+}
+
+#[test]
+fn two_sided_plane_ended_extrudes_after_bodies_end_at_a_blind_distance() {
+    // The second extrude runs down from 12 mm with a 1 mm blind other side. A plane end on
+    // either side becomes the distance from the start, with the blind side as `distance2`.
+    for (plane_first, z, direction, distance) in [
+        (true, 5.0, "negative", "7 mm"),
+        (false, 15.0, "positive", "3 mm"),
+    ] {
+        let mut model = extrude_ending_at_plane(z, Some("work_plane"));
+        let mut wire = dutchman_core::ir_wire::to_value(&model.ir).unwrap();
+        let definition = &mut wire["model"]["features"][2]["definition"]["value"]["value"];
+        let plane = definition["extent"]["side"].clone();
+        let blind = json!({"termination": {"kind": "blind", "length": 1.0}});
+        definition["extent"] = if plane_first {
+            json!({"kind": "two_sided", "first": plane, "second": blind})
+        } else {
+            json!({"kind": "two_sided", "first": blind, "second": plane})
+        };
+        model.ir = dutchman_core::ir_wire::from_str(&wire.to_string()).unwrap();
+        let (document, report) = convert(
+            &model,
+            &SolidCraftWriter::new()
+                .verification(Verification::Off)
+                .target_version(Some(dutchman_solidcraft::SolidCraftVersion::V0_46_0)),
+        );
+        let line = history_line(&report);
+        assert!(line.starts_with("3 of 3 features rebuilt"), "{line}");
+        let extent = &document["features"][2]["extent"];
+        assert_eq!(extent["direction"], direction, "{extent}");
+        assert_eq!(extent["start_offset"], "12 mm", "{extent}");
+        assert_eq!(extent["distance"], distance, "{extent}");
+        assert_eq!(extent["distance2"], "1 mm", "{extent}");
+        assert!(extent.get("to").is_none(), "{extent}");
+        assert!(extent.get("_plane_end").is_none(), "{extent}");
+    }
+}
+
+#[test]
+fn plane_ended_extrudes_after_bodies_refuse_a_plane_behind_the_start() {
+    // The extrude runs down from 12 mm; a plane above the start is not along its side.
+    let (document, report) = convert(
+        &extrude_ending_at_plane(15.0, Some("work_plane")),
+        &SolidCraftWriter::new()
+            .verification(Verification::Off)
+            .target_version(Some(dutchman_solidcraft::SolidCraftVersion::V0_46_0)),
+    );
+    let line = history_line(&report);
+    assert!(
+        line.contains("Face extent")
+            && line.contains("its terminating plane is not along the selected extrude side"),
+        "{line}"
+    );
+    assert_partial(&document, &report, 1);
+}
+
+#[test]
+fn plane_ended_extrudes_after_bodies_name_the_release_for_older_targets() {
+    let (document, report) = convert(
+        &extrude_ending_at_plane(10.0, Some("work_plane")),
+        &SolidCraftWriter::new()
+            .verification(Verification::Off)
+            .target_version(Some("0.45.0".parse().unwrap())),
+    );
+    let line = history_line(&report);
+    assert!(
+        line.contains("Face extent") && line.contains("requires SolidCraft 0.46 or newer"),
+        "{line}"
+    );
+    assert_partial(&document, &report, 1);
 }
 
 /// To-shape uses the same resolved face selection as to-face on the current CADIR pin.
@@ -19570,6 +19667,58 @@ fn an_inventor_extrude_distance_keeps_its_value_when_the_bound_parameter_differs
 const INVENTOR_EXPRESSIONS_FIXTURE: &str = "inventor_parameter_expressions.ipt";
 
 #[test]
+fn an_inventor_parts_hole_center_alignments_are_carried() {
+    let input = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../dutchman-core/tests/fixtures")
+        .join(INVENTOR_EXPRESSIONS_FIXTURE);
+    let model = dutchman_core::read(
+        dutchman_core::Format::InventorPart,
+        &input,
+        &mut Report::default(),
+    )
+    .unwrap();
+    let (document, report) = convert(
+        &model,
+        &SolidCraftWriter::new().verification(Verification::Off),
+    );
+    // Each hole circle's center alignment holds by construction: the circle is built on the
+    // sketch point it names, so nothing is reported as not carried.
+    let dropped: Vec<&str> = report
+        .losses()
+        .iter()
+        .filter(|loss| loss.detail.contains("constraints not carried"))
+        .map(|loss| loss.detail.as_str())
+        .collect();
+    assert!(dropped.is_empty(), "{dropped:?}");
+    let sketch = document["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["type"] == "sketch")
+        .unwrap();
+    let circles: Vec<&Value> = sketch["sketch"]["curves"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|c| c["type"] == "circle")
+        .collect();
+    assert_eq!(circles.len(), 2);
+    // Both centers are still placed by dimensions, not only by their solved positions.
+    for circle in circles {
+        let center = &circle["c"];
+        assert!(
+            sketch["sketch"]["constraints"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|k| k["value"].is_number() && (&k["p"] == center || &k["q"] == center)),
+            "circle {} has no dimension on its center",
+            circle["id"]
+        );
+    }
+}
+
+#[test]
 fn an_inventor_part_keeps_its_parameter_expressions() {
     let input = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../dutchman-core/tests/fixtures")
@@ -26191,5 +26340,179 @@ fn solid_edge_holes_keep_metric_threads_and_refuse_unresolved_entries() {
             &SolidCraftWriter::new().verification(Verification::Off),
         );
         assert!(format!("{report:?}").contains(reason), "{report:?}");
+    }
+}
+
+// Synthetic Solid Edge design-layer spans; no native file or source geometry is decoded.
+#[test]
+fn solid_edge_two_sided_revolve_extents_keep_both_ends() {
+    for (first, second, expected) in [
+        (
+            std::f64::consts::FRAC_PI_4,
+            std::f64::consts::FRAC_PI_4,
+            Some(90.0),
+        ),
+        (
+            std::f64::consts::FRAC_PI_2,
+            3.0 * std::f64::consts::FRAC_PI_2,
+            Some(360.0),
+        ),
+        (0.4, 0.8, None),
+    ] {
+        let mut operation = design_revolve(1, 1.0);
+        operation["value"]["span"] = design_span(design_amount(first), design_amount(second));
+        let mut model = design_cube(
+            vec![design_feature(1, "Protrusion", operation)],
+            &[(1, 1)],
+            None,
+        );
+        let mut projection = Report::default();
+        dutchman_core::design_history::project(&mut model.ir, &mut projection);
+        for target in ["0.18.2", "0.45.0", "0.52.0"] {
+            let (document, report) = convert(
+                &model,
+                &SolidCraftWriter::new()
+                    .verification(Verification::Off)
+                    .target_version(Some(target.parse().unwrap())),
+            );
+            if let Some(expected) = expected {
+                let feature = &document["features"][1];
+                assert_eq!(feature["type"], "revolve", "{report:?}");
+                assert_eq!(
+                    feature
+                        .get("symmetric")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false),
+                    first == second
+                );
+                let degrees: f64 = feature["angle"]
+                    .as_str()
+                    .unwrap()
+                    .trim_end_matches(" deg")
+                    .parse()
+                    .unwrap();
+                assert!((degrees.abs() - expected).abs() < 1e-6);
+            } else {
+                assert!(
+                    history_line(&report).contains("unequal two-sided revolves"),
+                    "{report:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn solid_edge_revolve_material_search_keeps_a_precise_refusal() {
+    let mut operation = design_revolve(1, 1.0);
+    operation["value"]["span"] =
+        design_span(json!({"kind": "at_origin"}), json!({"kind": "through_all"}));
+    let (_, report) = projected(design_cube(
+        vec![design_feature(1, "Cutout", operation)],
+        &[(1, 1)],
+        None,
+    ));
+    assert!(
+        history_line(&report).contains("no material-search termination option"),
+        "{report:?}"
+    );
+}
+
+#[test]
+fn solid_edge_protrusions_and_cutouts_keep_through_all_extents() {
+    for op in ["join", "cut"] {
+        let mut model = design_cube(
+            vec![
+                design_feature(
+                    1,
+                    "Base",
+                    design_extrude(
+                        1,
+                        design_span(json!({"kind": "at_origin"}), design_amount(10.0)),
+                        json!({"kind": "new_body"}),
+                    ),
+                ),
+                design_feature(
+                    2,
+                    "Through",
+                    design_extrude(
+                        2,
+                        design_span(json!({"kind": "at_origin"}), json!({"kind": "through_all"})),
+                        json!({"kind": "apply", "op": {"kind": op}}),
+                    ),
+                ),
+            ],
+            &[(1, 1), (2, 2)],
+            None,
+        );
+        let mut report = Report::default();
+        dutchman_core::design_history::project(&mut model.ir, &mut report);
+        // Projection does not infer body outputs or capture intermediate topology.
+        // Record the synthetic base's cube at its producer, so naming remains
+        // provable even when replay planning omits the final geometry arenas.
+        let mut wire = dutchman_core::ir_wire::to_value(&model.ir).unwrap();
+        let mut topology = wire["geometry"].clone();
+        let body = topology.as_object_mut().unwrap().remove("bodies").unwrap()[0].clone();
+        let base = wire["model"]["features"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|feature| feature["name"] == "Base")
+            .unwrap();
+        base["outputs"] = json!([body["id"]]);
+        let producer = base["id"].clone();
+        topology["body"] = body;
+        topology.as_object_mut().unwrap().retain(|key, _| {
+            matches!(
+                key.as_str(),
+                "body"
+                    | "regions"
+                    | "shells"
+                    | "faces"
+                    | "loops"
+                    | "coedges"
+                    | "edges"
+                    | "vertices"
+                    | "surfaces"
+                    | "curves"
+                    | "pcurves"
+                    | "points"
+            )
+        });
+        wire["model"]["history_bodies"] = json!([{
+            "id": "test:history-body:base#0",
+            "produced_by": producer,
+            "state": {"ordinal": 1, "identifier": 1},
+            "topology": topology,
+        }]);
+        model.ir = dutchman_core::ir_wire::from_str(&wire.to_string()).unwrap();
+        for target in ["0.18.2", "0.52.0"] {
+            let (document, report) = convert(
+                &model,
+                &SolidCraftWriter::new()
+                    .verification(Verification::Off)
+                    .target_version(Some(target.parse().unwrap())),
+            );
+            assert_eq!(document["features"][1]["type"], "extrude", "{report:?}");
+            // Body names need scoped bodies (SolidCraft 0.44).
+            if target != "0.18.2" {
+                assert!(
+                    document["features"][1]["body_names"].is_array(),
+                    "{target}: {report:?}"
+                );
+            }
+            assert_eq!(document["features"][3]["type"], "extrude", "{report:?}");
+            assert_eq!(document["features"][3]["operation"], op);
+            assert_eq!(document["features"][3]["extent"]["through_all"], true);
+            // A cut with the only body in scope may leave targets out (it cuts every body);
+            // when it names them, they are the base body's.
+            let targets = &document["features"][3]["targets"];
+            if op == "cut" && target == "0.52.0" && !targets.is_null() {
+                assert_eq!(
+                    targets, &document["features"][1]["body_names"],
+                    "{target}: {report:?}"
+                );
+            }
+        }
     }
 }

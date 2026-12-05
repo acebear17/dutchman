@@ -400,7 +400,18 @@ pub fn chosen_cli(chosen: &Path) -> Result<PathBuf, String> {
     } else {
         chosen.to_path_buf()
     };
-    let says_solidcraft = version_of(&cli)?.filter(|line| {
+    #[cfg(not(target_family = "wasm"))]
+    let version = version_cache::chosen_version(&cli)?;
+    #[cfg(target_family = "wasm")]
+    let version = version_of(&cli)?;
+    #[cfg(not(target_family = "wasm"))]
+    if version.is_none() && version_cache::timed_out(&cli) {
+        return Err(format!(
+            "{} took too long to answer. SolidCraft's command-line tool can be slow the first time it runs while the system checks it; choose it again in a moment.",
+            cli.display()
+        ));
+    }
+    let says_solidcraft = version.filter(|line| {
         line.to_ascii_lowercase().contains("solidcraft") && parse_version(line).is_some()
     });
     if let Some(line) = says_solidcraft.as_deref() {
@@ -494,6 +505,10 @@ pub enum VersionGate {
     /// (solidcraft#20136). No release carries it yet, so it has no minimum version and no
     /// known target supports it. When a release does, give it that release here.
     UnifiedThread,
+    /// Extrude ends at a work plane or point after earlier geometry, written as a blind
+    /// distance from the extrude's start to the plane. Blind extents predate the window; the
+    /// gate starts at the oldest release of the support window.
+    WorkPlaneExtent,
 }
 
 impl VersionGate {
@@ -520,6 +535,7 @@ impl VersionGate {
             Self::RemoveBody => SolidCraftVersion::V0_40_0,
             Self::ScopedBodies => SolidCraftVersion::V0_44_0,
             Self::ClosedCircleBlend | Self::SpatialHoleLocations => SolidCraftVersion::V0_44_1,
+            Self::WorkPlaneExtent => SolidCraftVersion::V0_46_0,
         }
     }
 
@@ -610,6 +626,8 @@ impl SolidCraftVersion {
     /// First release with inch Unified (UNC, UNF) thread designations.
     pub const V0_51_2: Self = Self([0, 51, 2]);
     pub const V0_50_0: Self = Self([0, 50, 0]);
+    /// The oldest release of the support window when work-plane extrude ends were mapped.
+    pub const V0_46_0: Self = Self([0, 46, 0]);
 
     /// Release used to prove profiles from resolved sketch features.
     pub const V0_45_0: Self = Self([0, 45, 0]);
@@ -4084,6 +4102,40 @@ mod cli_tests {
         assert!(chosen_cli(&other)
             .unwrap_err()
             .contains("did not answer as solidcraft-cli"));
+    }
+
+    #[test]
+    fn a_chosen_cli_timeout_can_be_retried_immediately() {
+        let _turn = crate::testing::scripts();
+        let dir = tempfile::tempdir().unwrap();
+        let cli = version_script(dir.path(), "solidcraft-cli", "unused");
+        std::fs::write(
+            &cli,
+            "#!/bin/sh\nif [ ! -f \"$0.ready\" ]; then exec sleep 30; fi\necho 'solidcraft-cli 0.48.0'\n",
+        )
+        .unwrap();
+        struct ResetWaits;
+        impl Drop for ResetWaits {
+            fn drop(&mut self) {
+                version_cache::TEST_WAITS.with(|waits| waits.set(None));
+            }
+        }
+        let _reset = ResetWaits;
+        version_cache::TEST_WAITS.with(|waits| {
+            waits.set(Some((Duration::from_millis(30), Duration::from_millis(80))));
+        });
+        let why = chosen_cli(&cli).unwrap_err();
+        assert!(why.contains("took too long"), "{why}");
+        assert!(!why.contains("did not answer"), "{why}");
+        assert!(version_cache::timed_out(&cli));
+        std::fs::write(cli.with_extension("ready"), "").unwrap();
+        // Automatic discovery keeps the timeout memo, even though the CLI is now ready.
+        assert_eq!(version_of(&cli), Ok(None));
+        version_cache::TEST_WAITS.with(|waits| {
+            waits.set(Some((Duration::from_secs(2), Duration::from_secs(2))));
+        });
+        assert_eq!(chosen_cli(&cli), Ok(cli.clone()));
+        assert!(!version_cache::timed_out(&cli));
     }
 
     #[test]

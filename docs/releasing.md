@@ -195,7 +195,7 @@ builds, since it publishes nothing.
 |---|---|
 | Candidate tag `vX.Y.Z-rc.N` | Full build and packaging of that commit; files kept 30 days. Fails first if `X.Y.Z` differs from `Cargo.toml`'s version. A newer candidate cancels a running one. Restores the nightly's release Rust cache and saves none. |
 | Tag `v0.0.0-rc.dryrun*` | The same, without the version check (for measuring) |
-| Release tag `vX.Y.Z` | Full CI and release builds; independently, `release.yml` promotes the candidate's files into a draft release |
+| Release tag `vX.Y.Z` | Full CI and release builds; the release waits only for a successful `ci-result` job from a push, merge queue or tag CI run on the exact release commit (`scripts/require-green-ci.py`), never for reported-only jobs such as the Docker image build; independently, `release.yml` promotes the candidate's files into a draft release |
 | Tag `v0.0.0-dryrun*` | The same, but no release is created and the elapsed time is logged |
 | Pull request (including packaging changes and labels) | Fast Linux checks in `ci.yml`; docs-only changes use focused docs tests |
 | Merge queue group | Full CI matrix, all placements and full release builds, required by `ci-result` |
@@ -203,6 +203,8 @@ builds, since it publishes nothing.
 | Run by hand (`gh workflow run ci.yml --ref <branch>`) | Full queue matrix, including placements and release builds |
 | Run by hand (`gh workflow run release-build.yml --ref <branch>`) | Release builds only |
 | Nightly | Its own daily build of `main`; on a night it builds the pinned cadmpeg it saves the release Rust cache per target that the release builds restore |
+
+The release gate accepts a push to main, merge queue (`merge_group`), or tag run with the same `head_sha`; a passing run means the release need not wait for CI to run again on the tag. A pull request's own run, and results from other commit SHAs, never count.
 
 On Linux each build job also runs `scripts/package-appimage.sh`, which makes
 `dutchman-X.Y.Z-<arch>.AppImage` (`<arch>` is `x86_64` or `aarch64`) and its `.zsync`, each with a
@@ -226,6 +228,18 @@ checks that checksum, attaches the zip and adds the version-less `dutchman-plugi
 candidate builds (`release-build.yml`) don't build the plugin yet. A change to
 `crates/dutchman-plugin/plugin.json` or `.cargo/config.toml` starts the full build on a pull
 request. See [the plugin notes](plugin.md).
+
+CI's `plugin-size` job builds and packages the shipping plugin for code changes in the
+merge queue and on main, and for pull requests that change the plugin, its packaging or
+the cadmpeg pin, or carry the `plugin-size` label (it counts from the next push; adding a
+label does not start a run). Other code pull requests skip it.
+The nightly workflow repeats the check before publishing, providing a daily backstop,
+using the same `scripts/build-shipping-plugin.sh` commands as the release job. It warns
+at 58 MiB (60,817,408 bytes) and fails above the package budget (67,000,000 bytes by
+default, controlled by `PLUGIN_WASM_MAX_BYTES`). The job summary reports component bytes
+and headroom to the warning threshold, package budget and SolidCraft's 67,108,864-byte
+component cap, including when packaging rejects an oversized component. The separate
+`plugin-host` test build uses a larger budget and does not check shipping size.
 
 For just the Linux x86_64 tarball and its checksum, dispatch with `targets: linux-x86_64`: `gh workflow run release-build.yml --ref <branch> -f targets=linux-x86_64`.
 
