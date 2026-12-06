@@ -113,6 +113,12 @@ texts! {
     UpdatesLifeboatAppImageMissing => "updates.lifeboat_appimage_missing",
     UpdatesLifeboatAppImageNoFolder => "updates.lifeboat_appimage_no_folder",
     UpdatesLifeboatWriteFailed => "updates.lifeboat_write_failed" [reason],
+    // Each update source's own reasons, and the SolidCraft offer's summary.
+    UpdatesAppReleaseUnread => "updates.app_release_unread",
+    UpdatesElectronicsPlatformUnsupported => "updates.electronics_platform_unsupported",
+    UpdatesLifeboatNoInstaller => "updates.lifeboat_no_installer",
+    UpdatesLifeboatChecksumMissing => "updates.lifeboat_checksum_missing",
+    UpdatesSolidCraftNewer => "updates.solidcraft_newer",
     // The Dutchman update window: checking, the offered release and installing it.
     /// The update window's title bar, while it checks and once a release is offered.
     UpdateWindowTitle => "update_window.title",
