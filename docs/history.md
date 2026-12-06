@@ -762,3 +762,9 @@ split into thirds back into one face and names rational B-spline cones as cones,
 so face counts in Dutchman's reports can be lower on 0.55 for the same design.
 The default Dutchman target remains 0.52 pending performance measurements on
 representative designs.
+
+SolidCraft 0.56.0 saves design format 79 and drawing format 16. Older SolidCraft
+versions warn on a design saved in 0.56.0 and open what they can. Dutchman
+still writes design format 23; drawings are created through SolidCraft's drawing
+commands, so SolidCraft writes its own drawing format. The default Dutchman
+target remains 0.52 pending performance measurements on representative designs.
