@@ -53,6 +53,13 @@ and **Copy log to…** buttons, their hover notes, the copy dialog's title and t
 log can't be copied use the catalogs too. The system's reason inside such an error and the
 note about the log's version stay English for now.
 
+The reasons an update check gives for one app or module use the catalogs too: release details
+that can't be read, Electronics updates on a platform they don't support yet, and a CAD Lifeboat
+release that isn't supported, has no installer for this computer or whose checksum list doesn't
+name it. So does the note on a SolidCraft update offer. The update request's own errors, such as
+a check that was replaced by a newer one, a server with no saved copy or a response that is too
+large, stay English for now.
+
 The **Dutchman Sync** window uses the catalogs for its folder list, status words, buttons, the
 add-folder page and the reasons it gives when a folder can't be added or saved. The Onshape
 status, program names and errors from the system, such as one from the start-at-login setting,
