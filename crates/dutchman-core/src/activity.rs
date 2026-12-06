@@ -864,9 +864,9 @@ mod tests {
         with_log(Some(log.clone()), || {
             launch(&mut command, "open a folder").unwrap();
         });
-        let deadline = std::time::Instant::now() + Duration::from_secs(30);
+        let deadline = crate::time::Instant::now() + Duration::from_secs(30);
         let mut lines = lines_for(&log, "sh");
-        while lines.len() < 2 && std::time::Instant::now() < deadline {
+        while lines.len() < 2 && crate::time::Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(50));
             lines = lines_for(&log, "sh");
         }
