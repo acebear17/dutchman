@@ -184,6 +184,52 @@ texts! {
     UpdateWindowDownloadManually => "update_window.download_manually",
     /// The link to the release under the Windows, ZIP and AppImage steps.
     UpdateWindowDownloadLink => "update_window.download_link",
+    // The Dutchman update window's install button and the reasons a package manager's update,
+    // the Windows installer's hand-off or a restart stops; the package manager's output and a
+    // system reason inside one stay English.
+    /// The install button's label, by how this copy was installed; a direct download's
+    /// button uses update_window.download.
+    UpdatePackageWithHomebrew => "update_package.with_homebrew",
+    UpdatePackageWithScoop => "update_package.with_scoop",
+    UpdatePackageInstallCloses => "update_package.install_closes",
+    /// For a portable ZIP copy and an AppImage.
+    UpdatePackageUpdateNow => "update_package.update_now",
+    UpdatePackageAppImageHelper => "update_package.appimage_helper",
+    UpdatePackageDirectDownload => "update_package.direct_download",
+    UpdatePackageMetadataTooLarge => "update_package.metadata_too_large",
+    UpdatePackageMetadataUnread => "update_package.metadata_unread",
+    UpdatePackageNoStableVersion => "update_package.no_stable_version",
+    UpdatePackageScoopNotFound => "update_package.scoop_not_found",
+    UpdatePackageHomebrewNotFound => "update_package.homebrew_not_found",
+    /// Names the button update_package.install_closes.
+    UpdatePackageMsiNeedsClose => "update_package.msi_needs_close",
+    /// Names the button update_window.update_and_restart.
+    UpdatePackageScoopNeedsClose => "update_package.scoop_needs_close",
+    /// Names the button update_package.update_now.
+    UpdatePackageZipUpdateNow => "update_package.zip_update_now",
+    UpdatePackageAppImageUpdateNow => "update_package.appimage_update_now",
+    UpdatePackageUseDownload => "update_package.use_download",
+    /// The reason is the system's, in English.
+    UpdatePackageOutputUnread => "update_package.output_unread" [reason],
+    UpdatePackageOutputUncaptured => "update_package.output_uncaptured" [reason],
+    /// The program is the package manager's path.
+    UpdatePackageStartFailed => "update_package.start_failed" [program, reason],
+    UpdatePackageStdoutUncaptured => "update_package.stdout_uncaptured",
+    UpdatePackageStderrUncaptured => "update_package.stderr_uncaptured",
+    UpdatePackageTimedOut => "update_package.timed_out",
+    UpdatePackageOutputWorkerStopped => "update_package.output_worker_stopped",
+    /// The status is the system's, in English, such as "exit status: 1".
+    UpdatePackageExited => "update_package.exited" [program, status],
+    UpdatePackageWaitFailed => "update_package.wait_failed" [reason],
+    UpdatePackageWorkerStopped => "update_package.worker_stopped",
+    UpdatePackageWorkerStartFailed => "update_package.worker_start_failed" [reason],
+    UpdatePackageDownloadWorkerStopped => "update_package.download_worker_stopped",
+    UpdatePackageDownloadWorkerStartFailed => "update_package.download_worker_start_failed" [reason],
+    UpdatePackageInstallerWorkerStopped => "update_package.installer_worker_stopped",
+    UpdatePackageDownloadFirst => "update_package.download_first",
+    UpdatePackageHelperStartFailed => "update_package.helper_start_failed" [reason],
+    UpdatePackageRestartFailed => "update_package.restart_failed" [reason],
+    UpdatePackageRestartWorkerStartFailed => "update_package.restart_worker_start_failed" [reason],
     BoardLeftOutMany => "board_models.left_out_many",
     BoardLeftOutOne => "board_models.left_out_one",
     BoardFromFile => "board_models.from_file",
@@ -570,6 +616,33 @@ texts! {
     #[allow(dead_code)] // Retained catalog id for the translated module panel.
     ModuleUpdateUpdated => "module_update.updated" [version],
     ModuleUpdateFailed => "module_update.failed",
+    // Why an Electronics module update can't be offered or installed; a system reason, a failed
+    // download or a checksum mismatch inside one stays English.
+    ModuleUpdateNeedsOtherDutchman => "module_update.needs_other_dutchman",
+    ModuleUpdateReleaseVersionUnsupported => "module_update.release_version_unsupported",
+    ModuleUpdateInstalledVersionUnsupported => "module_update.installed_version_unsupported",
+    ModuleUpdateAssetUnsupported => "module_update.asset_unsupported",
+    ModuleUpdateAlreadyUpToDate => "module_update.already_up_to_date",
+    ModuleUpdateInstalledNotRunnable => "module_update.installed_not_runnable",
+    ModuleUpdateDownloadedNotRunnable => "module_update.downloaded_not_runnable",
+    ModuleUpdateDownloadMismatch => "module_update.download_mismatch",
+    ModuleUpdateDownloadEndedEarly => "module_update.download_ended_early",
+    ModuleUpdateArchiveTooManyEntries => "module_update.archive_too_many_entries",
+    ModuleUpdateArchiveTooLarge => "module_update.archive_too_large",
+    ModuleUpdateArchiveUnreadable => "module_update.archive_unreadable",
+    ModuleUpdateProgramMissing => "module_update.program_missing",
+    ModuleUpdateProgramTooLarge => "module_update.program_too_large",
+    ModuleUpdateProgramNotRegular => "module_update.program_not_regular",
+    ModuleUpdateIncludedFolderMissing => "module_update.included_folder_missing",
+    ModuleUpdateFolderNotCreated => "module_update.folder_not_created",
+    ModuleUpdateFolderNotResolved => "module_update.folder_not_resolved",
+    ModuleUpdateWouldReplaceIncluded => "module_update.would_replace_included",
+    ModuleUpdateDownloadPrepareFailed => "module_update.download_prepare_failed",
+    ModuleUpdateStageFailed => "module_update.stage_failed",
+    #[cfg_attr(not(unix), allow(dead_code))] // Only Unix marks the module program as runnable.
+    ModuleUpdatePrepareFailed => "module_update.prepare_failed",
+    ModuleUpdateWriteFailed => "module_update.write_failed",
+    ModuleUpdateReplaceFailed => "module_update.replace_failed",
     // Dutchman Sync's desktop notifications.
     SyncNotifyUpdatedTitle => "sync_notify.updated_title",
     SyncNotifyUpdatedBody => "sync_notify.updated_body" [name],

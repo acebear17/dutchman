@@ -11,8 +11,8 @@ rows, and the **Is there a problem? Is something missing?** panel's headings, no
 use them so far; the rest of the app is still written in its code, including the titles and
 buttons of the report panel's step cards. The
 message the panel copies for the Discord DM stays English, because the team's bot reads it.
-Text that comes from the converter, the report service or the module updater, such as an error
-message, a folder plan or the answer to a send, stays English for now.
+Text that comes from the converter or the report service, such as an error message, a folder
+plan or the answer to a send, stays English for now.
 
 The **Export from Fusion** window's **Stop waiting** lines, the notices it leaves when it was
 closed as an export stops or ends, and the errors when an export request can't be written or the
@@ -20,10 +20,16 @@ design list the exporter wrote can't be read use the catalogs too. The system's 
 an error stays English for now.
 
 The **Dutchman update** window's headings, notes and buttons use the catalogs too: checking for
-updates, the offered release, and the download, install and restart steps. The install button's
-label, the reason an update failed, the release notes, the fixed-reports notice and the output of
+updates, the offered release, and the download, install and restart steps. Why a download or a
+file replacement failed, the release notes, the fixed-reports notice and the output of
 the update command or package manager stay English for now, as does the header's update
 button.
+
+The reasons an Electronics module update can't be offered or installed use the catalogs too,
+such as a release that needs another version of Dutchman, a module that is already up to date,
+a download that ended early or a modules folder that can't be created. The system's reason
+inside such an error, a failed download or checksum and "no update for this platform" stay
+English for now.
 
 The errors shown when a pasted or dropped download link can't be fetched, such as a host that
 can't be reached or a file over the 2 GB limit, use the catalogs too. Errors from Onshape links
@@ -73,6 +79,15 @@ the reasons a CAD Lifeboat update can't be installed, use the catalogs too. They
 the app's language when they happen, so a reason kept from an earlier start shows in the language
 it was made in. The system's reason inside such an error and the errors when a download fails or
 doesn't match its checksum stay English for now.
+
+The **Dutchman update** window's install button (**Update with Homebrew**, **Update with
+Scoop**, **Install (closes Dutchman)** or **Update now**) and the reasons an update through
+Homebrew or Scoop, the Windows installer's hand-off or a restart can't start or finish use the
+catalogs too, such as Homebrew or Scoop not being found, unreadable package metadata, an update
+that timed out or a package manager that exited with an error. They are written in the app's
+language when they happen. The package manager's output, the system's reason inside such an
+error and the errors from the Windows installer, Scoop helper and AppImage steps themselves stay
+English for now.
 
 ## The files
 
