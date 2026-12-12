@@ -1708,3 +1708,7 @@ Design history keeps stored result body identities for later through-all cuts an
 A path pattern keeps its selected sketch curves, and FreeCAD revolve construction settings
 retain the face-maker checks used by the history writer. Unsupported construction options
 keep the original geometry with a named reason.
+
+Sweep sections selected from sketch regions retain their selected boundaries when
+read through the design layer. Resolved coordinate frames remain construction
+helpers; datum construction dependencies remain available to helper checks.
