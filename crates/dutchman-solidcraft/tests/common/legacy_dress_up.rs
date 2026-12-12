@@ -116,6 +116,15 @@ pub(super) fn operation(kind: &str, value: &Value) -> Option<Value> {
                     }
                     _ => return None,
                 };
+                // Dimension-refusal fixtures need a typed selection even when no edge
+                // identity is available in the current design selection vocabulary.
+                let edges = if kind == "fillet"
+                    && matches!(dimension.get("kind")?.as_str()?, "variable" | "asymmetric")
+                {
+                    json!({"at":{"kind":"input"},"picks":{"kind":"unread"}})
+                } else {
+                    edges
+                };
                 let mut set = if kind == "fillet" {
                     json!({"kind":"edges","edges":edges,"section":{"size":size},"hold":[null,null]})
                 } else {

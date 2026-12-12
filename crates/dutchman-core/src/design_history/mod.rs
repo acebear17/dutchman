@@ -1051,3 +1051,107 @@ fn set_operation(row: &mut Value, operation: Value) {
         );
     }
 }
+
+/// Internal admission checks for the Solid Edge design-layer port.
+#[cfg(test)]
+mod solid_edge_admission {
+    use super::*;
+
+    fn project_solid_edge(
+        format: crate::Format,
+        ir: &CadIr,
+        report: &mut Report,
+    ) -> Result<Option<(Value, Projected)>, &'static str> {
+        match format {
+            crate::Format::SolidEdgePart | crate::Format::SolidEdgeSheetMetal => {
+                let result = project(ir, report);
+                if let Some((rows, projected)) = &result {
+                    if projected.unprojected > 0 {
+                        for feature in rows
+                            .get("features")
+                            .and_then(Value::as_array)
+                            .into_iter()
+                            .flatten()
+                        {
+                            if feature
+                                .pointer("/definition/value/kind")
+                                .and_then(Value::as_str)
+                                == Some("native")
+                            {
+                                report.push_coded(
+                                    Severity::Degraded,
+                                    feature.get("name").and_then(Value::as_str).unwrap_or("Solid Edge feature"),
+                                    CODE_FEATURE,
+                                    "this Solid Edge design operation is not supported yet; kept the final geometry",
+                                );
+                            }
+                        }
+                    }
+                }
+                Ok(result)
+            }
+            _ => Err("design-port history for this document kind is not supported yet"),
+        }
+    }
+
+    #[test]
+    fn parts_match_shared_extrude_and_revolve_projection() {
+        for operation in [
+            tests::extrude(1, Some(tests::blind(10.0)), tests::new_body()),
+            tests::revolve(
+                1,
+                json!({"kind":"amount","value":{"kind":"literal","value":std::f64::consts::TAU}}),
+            ),
+        ] {
+            let ir = tests::design_only(
+                vec![tests::feature(1, "Feature", operation)],
+                vec![tests::square_sketch(1, 1)],
+                None,
+            );
+            for format in [
+                crate::Format::SolidEdgePart,
+                crate::Format::SolidEdgeSheetMetal,
+            ] {
+                let actual = project_solid_edge(format, &ir, &mut Report::default())
+                    .unwrap()
+                    .unwrap();
+                let expected = project(&ir, &mut Report::default()).unwrap();
+                assert_eq!(actual, expected);
+                assert_eq!(actual.1.unprojected, 0);
+            }
+        }
+    }
+
+    #[test]
+    fn parts_use_shared_projection_and_assemblies_are_refused_without_mutation() {
+        let ir = tests::design_only(
+            vec![tests::feature(1, "Unsupported hem", tests::native("hem"))],
+            vec![],
+            None,
+        );
+        let before = crate::ir_wire::to_value(&ir).unwrap();
+        for format in [
+            crate::Format::SolidEdgePart,
+            crate::Format::SolidEdgeSheetMetal,
+        ] {
+            let mut report = Report::default();
+            let actual = project_solid_edge(format, &ir, &mut report)
+                .unwrap()
+                .unwrap();
+            let expected = project(&ir, &mut Report::default()).unwrap();
+            assert_eq!(actual, expected);
+            assert!(report
+                .losses()
+                .iter()
+                .any(|loss| loss.detail.contains("this Solid Edge design operation")));
+        }
+        let mut report = Report::default();
+        assert!(
+            project_solid_edge(crate::Format::SolidEdgeAssembly, &ir, &mut report)
+                .unwrap_err()
+                .contains("not supported yet")
+        );
+        assert!(report.losses().is_empty());
+        assert_eq!(before, crate::ir_wire::to_value(&ir).unwrap());
+    }
+}
