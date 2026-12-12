@@ -2575,3 +2575,12 @@ its native option keys. This uses the existing loss fields.
 Onshape losses may include `onshape/in-tree-reader` (informational): cadmpeg refused
 the bundle dialect or capability, and the legacy Part Studio reader was attempted.
 The detail includes the codec’s refusal reason, even if the fallback also fails.
+
+Appearance mapping losses under `dutchman/appearance.other` also name omitted source
+appearance fields, including shader property keys, textures, and library/material
+identities. We retain a complete representable opaque PBR response and report
+incomplete, out-of-range, or translucent responses instead of inventing values.
+Parts-package parts and overlays retain their defined IOR of 1.5 and SolidCraft
+roughness floor of 0.045; their mapped metallic and roughness do not add a loss.
+The upstream `step/appearance.reduced-to-base-color` describes the embedded STEP
+payload, rather than the resolved looks stored alongside it.
