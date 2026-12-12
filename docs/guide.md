@@ -1,5 +1,9 @@
 # Getting started
 
+When editable history stops at an unsupported hem, fillet dimension, unresolved thread,
+or opaque edge pick, the conversion report names the missing construction or geometry.
+The original geometry remains available when that history cannot be replayed.
+
 Large-design conversion avoids temporary copies of STEP text and streams container
 JSON while writing. Decoder memory limits still apply; output is unchanged.
 
@@ -1694,3 +1698,10 @@ ambiguous edge resolutions retain a named refusal.
 Design history retains whole-loop profile selections, native picks of nested circles, and
 through-next extrusion limits. Through-next still requires stored input face geometry,
 a supported target release, and successful result replay before it is kept editable.
+
+### Design history body and path identities
+
+Design history keeps stored result body identities for later through-all cuts and shells.
+A path pattern keeps its selected sketch curves, and FreeCAD revolve construction settings
+retain the face-maker checks used by the history writer. Unsupported construction options
+keep the original geometry with a named reason.

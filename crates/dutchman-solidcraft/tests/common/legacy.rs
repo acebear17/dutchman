@@ -125,7 +125,24 @@ pub fn from_value(mut wire: Value) -> Result<CadIr, String> {
 /// A projected reference sketch has no consumer from which to recover its loop arena.
 /// Reconstruct only unbranched closed line rings, retaining the entity identities and
 /// winding. Open, branching and non-line geometry remains unresolved.
+fn requests_loops(value: &Value, sketch: &Value) -> bool {
+    if value["kind"] == "sketch_regions" && value["value"]["sketch"] == *sketch {
+        return value["value"]["regions"]
+            .as_array()
+            .is_some_and(|regions| regions.iter().any(|r| r["kind"] == "loops"));
+    }
+    match value {
+        Value::Object(fields) => fields.values().any(|v| requests_loops(v, sketch)),
+        Value::Array(rows) => rows.iter().any(|v| requests_loops(v, sketch)),
+        _ => false,
+    }
+}
+
 fn restore_closed_profiles(wire: &mut Value) {
+    let model_features = wire
+        .pointer("/model/features")
+        .cloned()
+        .unwrap_or(Value::Null);
     let entities = wire
         .pointer("/model/sketch_entities")
         .and_then(Value::as_array)
@@ -154,9 +171,10 @@ fn restore_closed_profiles(wire: &mut Value) {
         if !sketch["profiles"].as_array().is_some_and(Vec::is_empty) {
             continue;
         }
-        if sketch["id"]
-            .as_str()
-            .is_some_and(|id| consumers.iter().any(|consumer| references(consumer, id)))
+        if !requests_loops(&model_features, &sketch["id"])
+            && sketch["id"]
+                .as_str()
+                .is_some_and(|id| consumers.iter().any(|consumer| references(consumer, id)))
         {
             continue;
         }
@@ -756,6 +774,26 @@ fn operation(op: &Value) -> Value {
         "revolve" => revolve(value),
         "sphere" | "torus" | "block" | "primitive" => primitives::operation(kind, value),
         "stored_geometry" | "insert_bodies" => Some(json!({"kind":"stored","value":{"bodies":[],"tessellations":[],"origin":{"kind":"base"},"native_options":{},"source_settings":{}}})),
+        "unresolved" if matches!(value["family"].as_str(), Some("thread" | "detailed_thread")) => Some(json!({"kind":"unresolved","value":{"family":"thread","native_options":{},"source_settings":{}}})),
+        "sheet_metal_hem" => {
+            let form = &value["form"];
+            let mut data = Map::new();
+            for key in ["length", "gap", "radius", "angle"] {
+                if let Some(v) = form.get(key) { data.insert(key.into(), lit(v.clone())); }
+            }
+            let form = match form["kind"].as_str()? {
+                "gap_length" => json!({"kind":"native","value":"gap_length"}),
+                "flat" | "open" => json!({"kind":"native","value":format!("{} developed length", form["kind"].as_str()?)}),
+                kind => json!({"kind":kind,"value":data}),
+            };
+            let mut hem = json!({"edges":{"at":{"kind":"input"},"picks":{"kind":"unread"}},"form":form});
+            match value["direction"].as_str() {
+                Some("forward") => hem["side"] = json!("selected_edge_face"),
+                Some("reverse") => hem["side"] = json!("opposite_face"),
+                _ => {}
+            }
+            Some(json!({"kind":"sheet_metal","value":{"kind":{"kind":"hem","value":hem},"native_options":{},"source_settings":{}}}))
+        },
         "hole" => hole(value),
         "cosmetic_thread" => cosmetic_thread(value),
         "sheet_metal_base_flange" => {
@@ -1147,6 +1185,15 @@ fn revolve(value: &Value) -> Option<Value> {
             "resolved": {"origin": body["axis"]["origin"], "direction": unit_vector(&body["axis"]["direction"])}},
         "span": span, "output": output,
         "native_options": {}, "source_settings": {}}});
+    for key in [
+        "face_maker_class",
+        "fuse_order",
+        "allow_multi_profile_faces",
+    ] {
+        if let Some(value) = body.get(key) {
+            operation["value"]["source_settings"][format!("freecad:{key}")] = json!({"kind":if value.is_boolean() {"bool"} else {"text"},"value":lit(value.clone())});
+        }
+    }
     if let Some(reference) = body.pointer("/axis/reference") {
         if reference["kind"] == "sketch_curves" {
             let picks: Vec<_> = reference["value"]["curves"]
@@ -1333,7 +1380,7 @@ fn hole(value: &Value) -> Option<Value> {
         return None;
     }
     match value.get("placements").and_then(Value::as_array) {
-        Some(placements) if value.get("profile").is_none_or(Value::is_null) => {
+        Some(placements) => {
             let mut points = Vec::new();
             for placement in placements {
                 if placement["kind"] == "axis" {
@@ -1362,7 +1409,6 @@ fn hole(value: &Value) -> Option<Value> {
                 json!({"kind": "placed", "value": points}),
             );
         }
-        Some(_) => return None,
         None => {
             let profile = &value["profile"];
             let centers = match value["profile_filter"].as_str().unwrap_or("all") {
