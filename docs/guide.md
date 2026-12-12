@@ -1724,3 +1724,7 @@ keep the original geometry with a named reason.
 Sweep sections selected from sketch regions retain their selected boundaries when
 read through the design layer. Resolved coordinate frames remain construction
 helpers; datum construction dependencies remain available to helper checks.
+
+Generated body operands retain their producing feature during design-history projection.
+A pinned selection must refer to an earlier producer; ambiguous result inventories remain
+unsupported. Body patterns can also use the sole body of their stored input state.
