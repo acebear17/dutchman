@@ -3,6 +3,18 @@ use super::{lit, output, profile, resolved, whole_sketch};
 use serde_json::{json, Value};
 
 fn pick(value: &Value) -> Option<Value> {
+    let value = if value["kind"] == "planar" {
+        &value["value"]
+    } else {
+        value
+    };
+    // Region boundaries are installed by sketches::translate once all entities exist.
+    if matches!(
+        value["kind"].as_str(),
+        Some("sketch_profiles" | "sketch_regions")
+    ) {
+        return Some(profile(value["value"]["sketch"].as_str()?));
+    }
     if let Some(sketch) = whole_sketch(value) {
         return Some(profile(&sketch));
     }

@@ -4,10 +4,9 @@
 //! reads a document edited at that view back into a document, by stating what the rows say in
 //! the design layer.
 //!
-//! What the design layer cannot state is not carried. Profiles chosen among several loops of a
-//! sketch, sketch constraints, the dependencies between parameters, and the kinds of feature the
-//! projection does not read yet are dropped or stated as a native feature, exactly as a reader
-//! that decoded such a document would state them.
+//! Selected sketch regions and constraints are translated after their owning features and
+//! entities exist. Kinds of feature the projection does not read yet remain native features,
+//! exactly as a reader that decoded such a document would state them.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 #[path = "../../../dutchman-core/src/test_products/joints.rs"]
@@ -399,37 +398,25 @@ fn to_design(wire: &mut Value) {
     }
     // Legacy output-only features belong to the component owning their bodies.
     if let Some(rows) = features.as_mut().and_then(Value::as_array_mut) {
-        let existing_sketches: Vec<_> = original_design["features"]
-            .as_array()
+        let sketch_inputs: Vec<String> = sketches
+            .as_ref()
+            .and_then(Value::as_array)
             .into_iter()
             .flatten()
-            .filter(|feature| {
-                feature
-                    .pointer("/definition/operation/kind")
-                    .and_then(Value::as_str)
-                    == Some("sketch")
-            })
-            .filter_map(|feature| {
-                feature
-                    .pointer("/definition/operation/value")
-                    .and_then(Value::as_str)
-            })
-            .collect();
-        let sketch_inputs: Vec<String> = existing_sketches
-            .iter()
-            .map(|id| (*id).to_owned())
+            .filter_map(|sketch| sketch["id"].as_str().map(str::to_owned))
             .chain(
                 rows.iter()
                     .filter(|row| {
-                        row.pointer("/definition/value/value/sketch/sketch")
+                        row.pointer("/definition/value/kind")
                             .and_then(Value::as_str)
-                            .is_some_and(|id| existing_sketches.contains(&id))
+                            == Some("sketch")
                     })
                     .filter_map(|row| row["id"].as_str().map(str::to_owned)),
             )
             .collect();
         for row in rows {
             if row.get("product_definition").is_none()
+                && sketch_inputs.is_empty()
                 && !sketch_inputs
                     .iter()
                     .any(|id| references(&row["definition"], id))
@@ -573,7 +560,8 @@ fn to_design(wire: &mut Value) {
             .flatten()
             .filter_map(|f| f["id"].as_str().map(str::to_owned))
             .collect();
-        let rows: Vec<Value> = parameters.as_array().cloned().unwrap_or_default();
+        let mut rows: Vec<Value> = parameters.as_array().cloned().unwrap_or_default();
+        rows.sort_by_key(|row| row["ordinal"].as_u64().unwrap_or(0));
         design["parameters"] = Value::Array(
             rows.iter()
                 .enumerate()
@@ -946,7 +934,13 @@ fn extent_faces(value: &Value) -> Option<Value> {
 }
 
 fn unit_vector(value: &Value) -> Value {
-    let components = ["x", "y", "z"].map(|key| value[key].as_f64().unwrap());
+    let Some(components) = ["x", "y", "z"]
+        .map(|key| value[key].as_f64())
+        .into_iter()
+        .collect::<Option<Vec<_>>>()
+    else {
+        return value.clone();
+    };
     let norm = components[0].hypot(components[1]).hypot(components[2]);
     if norm == 0.0 || !norm.is_finite() {
         return value.clone();
@@ -974,6 +968,7 @@ fn side_end(side: &Value) -> Option<Value> {
         Some("to_plane") => Some(json!({"kind":"to_plane","value":extent_plane(termination)})),
         Some("blind") => Some(amount(termination["length"].as_f64()?)),
         Some("through_all") => Some(json!({"kind": "through_all"})),
+        Some("through_next") => Some(json!({"kind":"next"})),
         Some("to_vertex") => {
             let vertex = &termination["vertex"];
             let point = if vertex["kind"] == "point" {
@@ -1017,7 +1012,8 @@ fn swept_profile(value: &Value) -> Option<Value> {
     if value["kind"] == "native" {
         return Some(
             json!({"at":{"kind":"input"},"picks":{"kind":"named","value":[{
-                "target":{"kind":"native","value":{}}
+                "target":{"kind":"native","value":{}},
+                "native":{"codec":"test","value":{"kind":"text","value":value["value"]}}
             }]}}),
         );
     }
@@ -1030,7 +1026,11 @@ fn swept_profile(value: &Value) -> Option<Value> {
             } else {
                 json!({"kind":"native","value":{}})
             };
-            picks.push(json!({"target":target}));
+            if target["kind"] == "native" {
+                picks.push(json!({"target":target,"native":{"codec":"test","value":{"kind":"text","value":id}}}));
+            } else {
+                picks.push(json!({"target":target}));
+            }
         }
         if picks.iter().any(|p| p["target"]["kind"] == "native") {
             picks.insert(0, json!({"target":{"kind":"sketch","value":sketch}}));
@@ -1144,7 +1144,7 @@ fn revolve(value: &Value) -> Option<Value> {
     let mut operation = json!({"kind": "revolve", "value": {
         "profile": selected,
         "axis": {"inputs": [], "after": [], "resolved_in": {},
-            "resolved": {"origin": body["axis"]["origin"], "direction": body["axis"]["direction"]}},
+            "resolved": {"origin": body["axis"]["origin"], "direction": unit_vector(&body["axis"]["direction"])}},
         "span": span, "output": output,
         "native_options": {}, "source_settings": {}}});
     if let Some(reference) = body.pointer("/axis/reference") {

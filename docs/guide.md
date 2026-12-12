@@ -304,6 +304,9 @@ replaced: the design is written to the next free name (`part (2).sc`), and its r
 beside it carry the same number. `--replace` replaces it. Nothing is written when the
 conversion fails.
 
+The design-history path currently keeps attached plates and their paired bends as native
+features: cadmpeg’s design layer does not yet state their attachment and pairing data.
+
 Inventor attached sheet-metal plates and their bends can keep editable history on an unchanged
 L-shaped or notched base. The plate must span one proven straight profile edge at 90 degrees;
 see [sheet-metal limits](history.md#sheet-metal). Unproven picks or base perimeters with curved,
@@ -1665,3 +1668,10 @@ history conversion. Sections that mix sketches, or regions with holes, are not s
 Inferred partial-history profiles are checked against face counts in the stored design
 evaluation after their feature, when a unique stored body matches the source body id.
 A different face count keeps the original geometry with a named refusal reason.
+
+Sweep and loft input paths can resolve whole generated edges against the stored state
+before the consuming feature, including wire edges without adjacent faces. Missing or
+ambiguous edge resolutions retain a named refusal.
+Design history retains whole-loop profile selections, native picks of nested circles, and
+through-next extrusion limits. Through-next still requires stored input face geometry,
+a supported target release, and successful result replay before it is kept editable.
