@@ -49,14 +49,18 @@ pub(super) fn project(
     let section = if operation.get("section").and_then(kind) == Some("profile") {
         let (selected, _) =
             super::ops::swept_profile(operation.get("section"), feature, plan, _sketches)?;
-        normalized["section"] = json!({"kind":"generated"});
+        if let Some(map) = normalized.as_object_mut() {
+            map.insert("section".into(), json!({"kind":"generated"}));
+        }
         Some(json!({"kind":"profile","value":{"kind":"planar","value":selected}}))
     } else {
         None
     };
     let mut row = normalize(&normalized, &selections)?;
     if let Some(section) = section {
-        row["shape"]["section"] = section;
+        if let Some(shape) = row.get_mut("shape").and_then(Value::as_object_mut) {
+            shape.insert("section".into(), section);
+        }
     }
     let dependencies = super::sweep::dependencies(&row, feature, plan, _sketches)?;
     Ok((
