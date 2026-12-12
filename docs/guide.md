@@ -317,8 +317,9 @@ replaced: the design is written to the next free name (`part (2).sc`), and its r
 beside it carry the same number. `--replace` replaces it. Nothing is written when the
 conversion fails.
 
-The design-history path currently keeps attached plates and their paired bends as native
-features: cadmpeg’s design layer does not yet state their attachment and pairing data.
+The design-history path maps attached plates and their paired bends when cadmpeg states
+the plate profile, thickness side, attachment edges, and the bend’s explicit plate reference.
+Native features without these operands retain geometry with a named history reason.
 
 Inventor attached sheet-metal plates and their bends can keep editable history on an unchanged
 L-shaped or notched base. The plate must span one proven straight profile edge at 90 degrees;
@@ -895,7 +896,9 @@ Offset faces targeting SolidCraft 0.45 or newer bind their historical face point
 unique earlier named body in the part's history. Multiple source names for that same body
 count as one body. Circular boundaries use points clear of
 both outer trims and holes. An offset-face body blocker means ownership is not proven;
-selecting among several input bodies is not supported yet. The original geometry is kept.
+when a stored input holds several bodies, every selected face must have the same
+proven owner, and that owner must name an earlier written body. Otherwise the original
+geometry is kept.
 Older targets keep the previous point-only representation.
 
 Extrusions whose design span states through-all at both ends keep a symmetric
