@@ -123,3 +123,7 @@ refusals directly. Rejected metadata stays unavailable to history while source
 bytes, independent feature responses and the final STEP export remain available.
 The STEP geometry must still decode and survive a typed round-trip and neutral
 validation. Native Onshape codec diagnostics are a separate integration boundary.
+
+A datum that cannot be projected still retains its references to other feature
+records. Its picked helpers remain dependencies of the refused feature; they
+must not be reported as unused merely because its placement is unresolved.
