@@ -584,9 +584,6 @@ fn motion(value: &Value) -> Result<([f64; 3], Option<Value>), String> {
 }
 
 #[cfg(test)]
-mod tests;
-
-#[cfg(test)]
 mod topology_target_tests {
     use super::*;
 
@@ -619,3 +616,6 @@ fn projected_selection(value: Option<&Value>, feature: &str, plan: &Plan) -> Res
     }
     Ok(json!({"kind":"bodies","value":selection(value)?}))
 }
+
+#[cfg(test)]
+mod tests;

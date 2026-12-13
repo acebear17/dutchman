@@ -3530,7 +3530,7 @@ fn editable_history_input(folder: &std::path::Path, partial: bool) -> String {
     let mut output = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
     for index in 0..archive.len() {
         let mut member = archive.by_index(index).unwrap();
-        let name = member.name().unwrap().to_owned();
+        let name = member.name().unwrap().into_owned();
         let mut bytes = Vec::new();
         member.read_to_end(&mut bytes).unwrap();
         if !partial && name.ends_with("/features.json") {

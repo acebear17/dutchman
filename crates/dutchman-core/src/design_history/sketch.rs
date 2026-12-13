@@ -741,12 +741,19 @@ pub(super) fn constraints(design: &Value, sketches: &[Value]) -> Vec<Value> {
         let mut projected = json!({"id": row.get("id")?, "sketch": sketch, "definition": definition});
         if let Some(active) = row.get("active") {
             if kind(active) == Some("literal") && payload(active).is_boolean() {
-                projected["active"] = payload(active).clone();
+                if let Some(fields) = projected.as_object_mut() {
+                    fields.insert("active".into(), payload(active).clone());
+                }
             } else {
                 // Unresolved activity must not turn a constraint on by default.
-                projected["definition"] = json!({"kind":"native",
-                    "native_kind":"constraint with unresolved activity",
-                    "entities":[], "operands":[], "native_properties":{}});
+                if let Some(fields) = projected.as_object_mut() {
+                    fields.insert(
+                        "definition".into(),
+                        json!({"kind":"native",
+                        "native_kind":"constraint with unresolved activity",
+                        "entities":[], "operands":[], "native_properties":{}}),
+                    );
+                }
             }
         }
         Some(projected)

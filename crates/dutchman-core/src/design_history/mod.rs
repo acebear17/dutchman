@@ -692,7 +692,12 @@ impl Plan {
         }
         if refusal.is_none() && self.skippable_opaque(feature, operation, id) {
             let mut row = out.row(&header);
-            row["source_properties"]["skipped_opaque_fusion"] = json!("true");
+            if let Some(properties) = row
+                .get_mut("source_properties")
+                .and_then(Value::as_object_mut)
+            {
+                properties.insert("skipped_opaque_fusion".into(), json!("true"));
+            }
             set_operation(&mut row, native_operation("unidentified Fusion operation"));
             out.features.push(row);
             return;
