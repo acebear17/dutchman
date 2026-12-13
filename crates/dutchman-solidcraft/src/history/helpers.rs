@@ -424,22 +424,6 @@ mod tests {
             }
         }
     }
-}
-
-#[cfg(test)]
-mod clean_tests {
-    use super::clean;
-
-    #[test]
-    fn float_noise_is_removed_from_numbers() {
-        assert_eq!(clean(30.000000000000004), "30");
-        assert_eq!(clean(0.1 + 0.2), "0.3");
-        assert_eq!(clean(1.5000000000000002), "1.5");
-        assert_eq!(clean(-0.006000000000000001), "-0.006");
-        assert_eq!(clean(0.0), "0");
-        assert_eq!(clean(12.5), "12.5");
-        assert_eq!(clean(1234567.0), "1234567");
-    }
 
     #[test]
     fn typed_native_binders_keep_used_geometry_proofs() {
@@ -468,5 +452,21 @@ mod clean_tests {
             let other = helper(json!({"kind":"native","value":{"kind":kind}}));
             assert!(!is_helper(&other), "{kind}");
         }
+    }
+}
+
+#[cfg(test)]
+mod clean_tests {
+    use super::clean;
+
+    #[test]
+    fn float_noise_is_removed_from_numbers() {
+        assert_eq!(clean(30.000000000000004), "30");
+        assert_eq!(clean(0.1 + 0.2), "0.3");
+        assert_eq!(clean(1.5000000000000002), "1.5");
+        assert_eq!(clean(-0.006000000000000001), "-0.006");
+        assert_eq!(clean(0.0), "0");
+        assert_eq!(clean(12.5), "12.5");
+        assert_eq!(clean(1234567.0), "1234567");
     }
 }
