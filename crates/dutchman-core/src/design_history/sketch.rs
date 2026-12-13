@@ -84,6 +84,7 @@ impl<'a> Sketches<'a> {
             sketches,
             entities,
             regions,
+            entity_by_id,
         }
     }
 
