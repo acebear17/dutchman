@@ -136,7 +136,10 @@ pub(crate) fn design_with_parameters(
     // A scope belongs to a model product definition, not just an ID minted by
     // this recipe. Keep the cube's products and add the synthetic history owner.
     let definitions = wire["model"]["product_definitions"].as_array_mut().unwrap();
-    if !definitions.iter().any(|definition| definition["id"] == SCOPE) {
+    if !definitions
+        .iter()
+        .any(|definition| definition["id"] == SCOPE)
+    {
         definitions.push(json!({"id":SCOPE,"storage":{"kind":"embedded"},
             "bom_properties":{},"bodies":[],"occurrences":[],"instance_bodies":[]}));
     }
@@ -2746,7 +2749,11 @@ fn non_origin_taper_neutral_planes_remain_refused() {
 #[test]
 fn synthetic_history_scope_has_a_real_product_definition() {
     let ir = design_with_parameters(
-        vec![feature(1, "Sketch", json!({"kind":"sketch","value":sketch_id(1)}))],
+        vec![feature(
+            1,
+            "Sketch",
+            json!({"kind":"sketch","value":sketch_id(1)}),
+        )],
         vec![square_sketch(1, 1)],
         None,
         vec![length_parameter(1, "width", Some(10.0))],
