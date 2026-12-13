@@ -173,3 +173,9 @@ An appearance target without a written body name is called unwritable only when
 an individual bounded STEP restatement proves that it yields no importable solid
 or surface. This also covers siblings omitted before import naming is performed;
 other restatement failures do not establish that classification.
+
+Sketches whose owners are outside the timeline remain reference geometry. They
+retain their entities without gaining an editable timeline feature. Synthetic
+snapshot-only inputs use an unordered group rather than inventing a recipe.
+When a synthetic producer explicitly clears its outputs, its previous tool and
+after-feature checkpoints must also be removed; unrelated checkpoints remain.
