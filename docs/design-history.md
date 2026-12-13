@@ -222,7 +222,7 @@ that replay confirms the result against the source body.
 The typed draft convention narrows material for a positive angle. Projection
 converts that sign to the writer's outward taper convention on each travel side.
 Inner loops stated to taper with the outer loop remain a named unsupported case.
-Unsupported sweep interpolation and path options, flange widths and height limits,
+Unsupported sweep interpolation and path options, flange widths, and height limits,
 and placed holes constrained to sketch picks also retain their specific refusals.
 
 Synthetic cached sketch placements carry prerequisite feature picks in construction
