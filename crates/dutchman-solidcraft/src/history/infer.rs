@@ -717,7 +717,7 @@ fn regions(
         let mut candidate = feature.clone();
         let slot = candidate.pointer_mut(path)?;
         *slot = if let Some(recovered) = &recovered {
-            let ids: Option<Vec<&Value>> = taken
+            let ids: Option<Vec<&Vec<Value>>> = taken
                 .iter()
                 .map(|index| recovered.get("profiles")?.get(*index)?.as_array())
                 .collect();

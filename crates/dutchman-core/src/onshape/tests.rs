@@ -1685,51 +1685,6 @@ fn a_dropped_constraint_names_its_kind_even_when_an_operand_is_missing() {
     }));
 }
 
-/// `fixture` with `variables` placed before its features. Every later feature moves down by
-/// as many rollback positions, so the body details captured at those rollbacks move with it.
-fn with_variables(
-    fixture: &[u8],
-    variables: Vec<Value>,
-    mut edit: impl FnMut(&mut Value),
-) -> Vec<u8> {
-    let shift = variables.len() as u64;
-    let mut archive = zip::ZipArchive::new(Cursor::new(fixture)).unwrap();
-    let mut output = zip::ZipWriter::new(Cursor::new(Vec::new()));
-    for i in 0..archive.len() {
-        let mut member = archive.by_index(i).unwrap();
-        let mut name = member.name().unwrap().into_owned();
-        let mut bytes = Vec::new();
-        member.read_to_end(&mut bytes).unwrap();
-        if name.ends_with("features.json") {
-            let mut response: Value = serde_json::from_slice(&bytes).unwrap();
-            edit(&mut response);
-            let rows = response["features"].as_array_mut().unwrap();
-            for (at, row) in variables.iter().enumerate() {
-                rows.insert(at, row.clone());
-            }
-            bytes = serde_json::to_vec(&response).unwrap();
-        } else if name.ends_with("bodydetails/index.json") {
-            let indices: Vec<u64> = serde_json::from_slice(&bytes).unwrap();
-            let moved: Vec<u64> = indices.iter().map(|i| i + shift).collect();
-            bytes = serde_json::to_vec(&moved).unwrap();
-        } else if let Some((folder, file)) = name.rsplit_once("bodydetails/") {
-            let index: u64 = file.strip_suffix(".json").unwrap().parse().unwrap();
-            name = format!("{folder}bodydetails/{}.json", index + shift);
-        }
-        output
-            .start_file(name.as_str(), zip::write::SimpleFileOptions::default())
-            .unwrap();
-        output.write_all(&bytes).unwrap();
-    }
-    output.finish().unwrap().into_inner()
-}
-
-fn variable(feature: &str, name: &str, kind: &str, key: &str, expression: &str) -> Value {
-    json!({"featureId":feature,"featureType":"assignVariable","parameters":[
-        {"parameterId":"mode","value":"ASSIGNED"},{"parameterId":"variableType","value":kind},
-        {"parameterId":"name","value":name},{"parameterId":key,"expression":expression}]})
-}
-
 #[test]
 fn a_variable_revolve_angle_becomes_a_parameter_the_revolve_owns() {
     use crate::design_history::tests::{feature_id, revolve};
