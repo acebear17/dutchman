@@ -714,7 +714,7 @@ fn extrude(
             || operation.pointer("/span/end/kind").and_then(Value::as_str) != Some("amount")
         {
             return Err(
-                "this taper's neutral plane, inner loops or span is not supported yet".into(),
+                "this taper's neutral plane, inner loops, or span is not supported yet".into(),
             );
         }
         let end = operation

@@ -96,7 +96,7 @@ Regression inputs used by public conversion must exercise the same automatic
 codec-first route. Calling `read_onshape_in_tree` is not evidence that users reach
 fallback for that input: dispatch selects it only for `UnsupportedDialect` or
 `NotImplemented`. Keep a public-route test unless that eligible refusal has been
-established. A successful partial decode, malformed input or resource refusal does
+established. A successful partial decode, malformed input, or resource refusal does
 not select fallback. On failure, retain the `onshape/in-tree-reader` report marker
 (or its absence) with the decoder error to identify the selected route.
 
