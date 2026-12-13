@@ -1208,8 +1208,8 @@ fn named_face(value: &Value, ctx: &Context) -> Result<NamedFace, String> {
 }
 
 fn named_edges(selection: &Value, ctx: &Context) -> Result<Vec<NamedEdge>, String> {
-    if ctx.target_version < crate::SolidCraftVersion::V0_46_0 {
-        return Err("blend edges named by generated faces need SolidCraft 0.46.0 or newer; choose a newer target to keep this feature editable".to_owned());
+    if ctx.target_version < crate::SolidCraftVersion::V0_53_0 {
+        return Err("blend edges named by generated faces need SolidCraft 0.53.0 or newer; choose a newer target to keep this feature editable".to_owned());
     }
     let rows = selection
         .pointer("/value/edges")

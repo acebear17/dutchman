@@ -777,7 +777,9 @@ impl Plan {
                         .as_str()
                         .and_then(|id| self.spatial_profiles.sketches.get(id))
                     {
-                        sketch["profiles"] = json!(profiles);
+                        if let Some(fields) = sketch.as_object_mut() {
+                            fields.insert("profiles".into(), json!(profiles));
+                        }
                     }
                     let mut row = out.row(&header);
                     set_operation(

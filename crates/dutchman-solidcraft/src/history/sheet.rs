@@ -15,8 +15,8 @@ pub(super) fn typed(
     ctx: &mut Context,
     preceding: &[Value],
 ) -> Result<super::Mapped, String> {
-    if ctx.target_version < crate::SolidCraftVersion::V0_45_0 {
-        return Err("typed sheet-metal history needs SolidCraft 0.45.0 or newer; keep the original geometry".into());
+    if ctx.target_version < crate::SolidCraftVersion::V0_53_0 {
+        return Err("typed sheet-metal history needs SolidCraft 0.53.0 or newer; keep the original geometry".into());
     }
     let kind = definition.pointer("/kind/kind").and_then(Value::as_str);
     let value = definition.pointer("/kind/value").unwrap_or(&Value::Null);

@@ -3289,7 +3289,6 @@ fn snapshot_with(mut fields: Value) -> Response {
     // incomplete snapshot, rather than the sketch/placement under review.
     for (key, value) in [
         ("entities", json!([])),
-        ("createdBy", json!({})),
         ("variables", json!({})),
         ("sketchPlanes", json!({})),
     ] {

@@ -766,7 +766,9 @@ pub(super) fn constraints(design: &Value, sketches: &[Value]) -> Vec<Value> {
         // A retained virtual-space relation is counted as a refusal, never
         // interpreted as a relation on ordinary sketch coordinates.
         if kind(relation) == Some("native") && text(v, "kind") == Some("virtual_space") {
-            projected["virtual_space"] = json!(true);
+            if let Some(fields) = projected.as_object_mut() {
+                fields.insert("virtual_space".into(), json!(true));
+            }
         }
         if let Some(active) = row.get("active") {
             if kind(active) == Some("literal") && payload(active).is_boolean() {

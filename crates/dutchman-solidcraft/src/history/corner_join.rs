@@ -230,7 +230,7 @@ mod tests {
 
     #[test]
     fn the_writer_needs_a_release_with_corner_join() {
-        assert!(map(&seam(), SolidCraftVersion::V0_51_0, true).is_ok());
+        assert!(map(&seam(), SolidCraftVersion::V0_53_0, true).is_ok());
         let err = map(&seam(), SolidCraftVersion::V0_50_0, true).unwrap_err();
         assert!(err.contains("no Corner Join"), "{err}");
     }
