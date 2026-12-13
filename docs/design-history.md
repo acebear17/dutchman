@@ -56,7 +56,7 @@ resolved typed parameter from driving a later consumer.
 
 Fragment reconstruction supports ellipse intersections with straight sketch lines
 by transforming the line into the ellipse's unit-circle coordinates. It retains
-rotated axes, bounded-arc intervals and intervals crossing the ellipse seam.
+rotated axes, bounded-arc intervals, and intervals crossing the ellipse seam.
 Disjoint concentric nested ellipses and circles do not add cuts; other ellipse
 and conic pairs remain unsupported until their intersections can be proved.
 
@@ -110,7 +110,7 @@ in the sketch, together with the sketch dependency and bore diameter.
 Explicit hole targets use the same complete-input-body proof as extrusion
 Booleans. A target list can be omitted from the projected row only when it names
 exactly every body in a unique input state for that feature. Subsets, repeated
-identities and missing, ambiguous or unrelated input states remain refused.
+identities and missing, ambiguous, or unrelated input states remain refused.
 Empty/default hole target operands retain their previous behavior.
 
 Variable-warning regressions use typed parameters and literal fillet dimensions
@@ -120,7 +120,7 @@ for an unbound variable use and no such loss for a suppressed consumer.
 
 Optional sketch-information admission regressions check microversion and row-limit
 refusals directly. Rejected metadata stays unavailable to history while source
-bytes, independent feature responses and the final STEP export remain available.
+bytes, independent feature responses, and the final STEP export remain available.
 The STEP geometry must still decode and survive a typed round-trip and neutral
 validation. Native Onshape codec diagnostics are a separate integration boundary.
 
