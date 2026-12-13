@@ -183,3 +183,8 @@ after-feature checkpoints must also be removed; unrelated checkpoints remain.
 Sketch dimensions become editable parameter references only when the design holds
 one matching parameter with a finite numeric value. A missing or unresolved value
 keeps the dimension as a native relation instead of inventing a usable dimension.
+
+The FreeCAD preflight regression uses the public CC0 P01a sketch-and-pad fixture.
+It requires full editable history both from the direct writer planner and through
+preflight. A failure prints the forecast's planner detail, or the direct planner's
+decode and planning reports, to distinguish missing reader data from planning loss.
