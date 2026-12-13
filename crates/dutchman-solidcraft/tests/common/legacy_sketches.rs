@@ -813,7 +813,10 @@ mod explicit_trim_regressions {
         };
         let mut ring = json!([{"entity":id}]);
         retain_intervals(&mut ring, std::slice::from_ref(&boundary));
-        assert_eq!(ring, json!([{"entity":id,"fragment":{"index":0,"count":1}}]));
+        assert_eq!(
+            ring,
+            json!([{"entity":id,"fragment":{"index":0,"count":1}}])
+        );
         let selection = json!({"at":{"kind":"input"},"picks":{"kind":"named","value":[{
             "target":{"kind":"sketch_region","value":{"sketch":"test:design:sketch#1",
                 "region":{"outer":ring,"holes":[]}}}}]}});

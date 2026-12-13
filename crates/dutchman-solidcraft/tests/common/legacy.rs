@@ -510,12 +510,14 @@ fn to_design(wire: &mut Value) {
             // reference feature. Keep only references the original design owns.
             if has_history
                 && carrier.get("product_definition").is_none()
-                && !original_design["sketches"].as_array().is_some_and(|sketches| {
-                    sketches.iter().any(|sketch| {
-                        sketch["id"] == id
-                            && rows.iter().any(|row| row["id"] == sketch["owner"])
+                && !original_design["sketches"]
+                    .as_array()
+                    .is_some_and(|sketches| {
+                        sketches.iter().any(|sketch| {
+                            sketch["id"] == id
+                                && rows.iter().any(|row| row["id"] == sketch["owner"])
+                        })
                     })
-                })
             {
                 continue;
             }

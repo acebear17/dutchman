@@ -551,8 +551,12 @@ mod tests {
             ("left".into(), line((0., 1.), (0., 0.))),
         ]);
         let resolved = ring(
-            &json!([edge("bottom", 0, 1), edge("right", 0, 1),
-                edge("top", 0, 1), edge("left", 0, 1)]),
+            &json!([
+                edge("bottom", 0, 1),
+                edge("right", 0, 1),
+                edge("top", 0, 1),
+                edge("left", 0, 1)
+            ]),
             &square,
         )
         .unwrap();
