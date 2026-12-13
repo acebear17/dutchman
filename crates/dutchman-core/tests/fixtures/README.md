@@ -550,3 +550,8 @@ The FreeCAD MCP/CLI contents parity regression uses the existing public CC0
 `freecad-1.1.4-A01/P01a.FCStd` recipe above. It is copied unchanged to the test's
 project folder; no native object summaries are manufactured or edited. Its
 feature-count/verdict, CLI parity and no-output/no-evaluator assertions remain.
+
+The attachment-frame regression in `onshape/tests.rs` authors its plane, support
+and rectangular sketch in code. It tests the retained source frame adapter and
+then typed design projection, preserving translated placement and native fallback
+for absent, contradictory and off-plane source frames.
