@@ -131,3 +131,12 @@ Fallback parameter retention is an explicit capability: a typed parameter can
 state `dutchman:retain_without_sketches` as a literal Boolean source setting.
 Ownerless parameters alone do not opt in; generic native fallback archives keep
 their previous output. Synthetic Onshape fallback fixtures state this capability.
+
+The STEP decoder can report `step/topology.pcurve-global-fidelity-unproved` even
+when feature history maps. This is a missing global fidelity witness, not proof
+that a particular feature failed. Keep cadmpeg's reported severity: retaining
+`Model::source_step` does not establish that witness, and the STEP writer passes
+`Model::fidelity` to its encoding plan rather than manufacturing a proof. In a
+STEP-backed synthetic test about unrelated history behavior, allow only this
+exact code alongside the expected diagnostics; keep checking every other loss.
+A test specifically proving pcurve fidelity must still require the witness.
