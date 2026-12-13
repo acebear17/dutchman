@@ -2586,6 +2586,6 @@ The upstream `step/appearance.reduced-to-base-color` describes the embedded STEP
 payload, rather than the resolved looks stored alongside it.
 
 Stored design input topology edge samples may additionally include `curve_kind`
-(`line` or `circle`) beside their endpoints, interior point and tangent. Blend
+(`line` or `circle`) beside their endpoints, interior point, and tangent. Blend
 witness resolution uses this additive field to check a supplied curve category
 against the feature's input geometry.

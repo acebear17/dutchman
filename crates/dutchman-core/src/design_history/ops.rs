@@ -1197,7 +1197,7 @@ fn resolve_blend_edge<'a>(
     }
     match candidates.as_slice() {
         [id] => Ok(*id),
-        [] if kind(target) == Some("native") => Err("its witness differs from the input edge endpoints, point, direction or curve kind (or that geometry is missing)".into()),
+        [] if kind(target) == Some("native") => Err("its witness differs from the input edge endpoints, point, direction, or curve kind (or that geometry is missing)".into()),
         [] => Err("its selected edges are not in its historical input topology".into()),
         _ => Err("its historical input topology is ambiguous".into()),
     }
