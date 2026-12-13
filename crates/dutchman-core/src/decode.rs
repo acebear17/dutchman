@@ -2173,7 +2173,10 @@ mod tests {
         let step = b"ISO-10303-21;\r\n/* synthetic source */\r\nEND-ISO-10303-21;\r\n";
         let mut ir = cadmpeg_ir::CadIr::empty();
         ir.model.assets = serde_json::from_value(serde_json::json!([
-            source_asset("references/tool/partstudios/tool/export.step", b"referenced export"),
+            source_asset(
+                "references/tool/partstudios/tool/export.step",
+                b"referenced export"
+            ),
             source_asset("partstudios/studio/export.step", step)
         ]))
         .unwrap();
@@ -2188,7 +2191,9 @@ mod tests {
     fn onshape_source_step_does_not_guess_a_root_export() {
         for assets in [
             serde_json::json!([source_asset(
-                "references/tool/partstudios/tool/export.step", b"referenced export")]),
+                "references/tool/partstudios/tool/export.step",
+                b"referenced export"
+            )]),
             serde_json::json!([
                 source_asset("partstudios/a/export.step", b"first export"),
                 source_asset("partstudios/b/export.step", b"second export")

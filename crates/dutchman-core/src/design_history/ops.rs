@@ -1358,8 +1358,12 @@ mod blend_tests {
             json!({"kind":"text","value":{"kind":"parameter","value":"p"}}),
         ] {
             let operation = json!({"source_settings":{"dutchman:tangent_propagation":setting}});
-            let refusal = blend("fillet", &operation, "f", &[], &Binder::new(&Value::Null)).unwrap_err();
-            assert!(refusal.contains("not a resolved complete edge list"), "{refusal}");
+            let refusal =
+                blend("fillet", &operation, "f", &[], &Binder::new(&Value::Null)).unwrap_err();
+            assert!(
+                refusal.contains("not a resolved complete edge list"),
+                "{refusal}"
+            );
         }
     }
 

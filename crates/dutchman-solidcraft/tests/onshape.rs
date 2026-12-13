@@ -588,14 +588,7 @@ fn typed_plate(edit: impl FnOnce(&mut Vec<Value>)) -> (Model, Report) {
         Some(std::str::from_utf8(&step).unwrap()),
         "the verifier must receive the original synthetic export bytes"
     );
-    let sketch = common::sketch_on(
-        1,
-        1,
-        "Base",
-        [0.0; 3],
-        [0.0, 0.0, 1.0],
-        [1.0, 0.0, 0.0],
-    );
+    let sketch = common::sketch_on(1, 1, "Base", [0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
     let mut entities = vec![
         common::line(1, 1, [0.0, 0.0], [20.0, 0.0]),
         common::line(1, 2, [20.0, 0.0], [20.0, 10.0]),
@@ -604,9 +597,7 @@ fn typed_plate(edit: impl FnOnce(&mut Vec<Value>)) -> (Model, Report) {
     ];
     edit(&mut entities);
     let boundary: Vec<Value> = (1..=4)
-        .map(|key| {
-            json!({"entity":format!("synthetic:design:sketch-entity#1.{key}")})
-        })
+        .map(|key| json!({"entity":format!("synthetic:design:sketch-entity#1.{key}")}))
         .collect();
     let mut extrude = common::extrude(1, Some(common::blind(2.0)), common::new_body());
     extrude["value"]["profile"] = json!({"at":{"kind":"input"},"picks":{"kind":"named","value":[{
@@ -642,9 +633,11 @@ fn typed_parameter_plate(kind: ParameterPlate) -> (Model, Report) {
     let inches = !matches!(kind, ParameterPlate::Millimetres);
     let (mut model, report) = typed_plate(|_| {});
     let mut wire = serde_json::to_value(&model.ir).unwrap();
-    let reference = |key| json!({"kind":"reference","value":{
-        "target":{"kind":"parameter","value":common::parameter_id(key)}
-    }});
+    let reference = |key| {
+        json!({"kind":"reference","value":{
+            "target":{"kind":"parameter","value":common::parameter_id(key)}
+        }})
+    };
     let (first, second, amount, expression) = if inches {
         ("stock", "reach", 25.4, "1 in")
     } else {
@@ -692,8 +685,7 @@ fn typed_parameter_plate(kind: ParameterPlate) -> (Model, Report) {
         wire["design"]["features"][1]["definition"]["operation"]["value"]["span"]["end"]["value"] =
             json!({"kind":"parameter","value":common::parameter_id(4)});
         if inches {
-            wire["design"]["features"][1]["definition"]["operation"]["value"]["span"] =
-                json!({"kind":"symmetric","measure":"total",
+            wire["design"]["features"][1]["definition"]["operation"]["value"]["span"] = json!({"kind":"symmetric","measure":"total",
                     "amount":{"kind":"parameter","value":common::parameter_id(4)}});
         }
         wire["design"]["sketch_constraints"] = json!([{
@@ -714,13 +706,16 @@ fn typed_listed_fillet() -> (Model, Report) {
     let mut wire = dutchman_core::ir_wire::to_value(&model.ir).unwrap();
     let edge = "synthetic:input:edge#upright";
     let state = "synthetic:input:evaluation#fillet";
-    wire["model"]["features"].as_array_mut().unwrap().push(json!({
-        "id":common::feature_id(3),"ordinal":2,"name":"Corner round","suppressed":false,
-        "definition":{"kind":"operation","value":{"kind":"fillet","value":{
-            "groups":[{"edges":{"kind":"historical","value":{"state":state,"edges":[edge]}},
-                "radius":{"kind":"constant","radius":1.0}}]
-        }}},"source_properties":{"tangent_propagation":"off"},"outputs":[]
-    }));
+    wire["model"]["features"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({
+            "id":common::feature_id(3),"ordinal":2,"name":"Corner round","suppressed":false,
+            "definition":{"kind":"operation","value":{"kind":"fillet","value":{
+                "groups":[{"edges":{"kind":"historical","value":{"state":state,"edges":[edge]}},
+                    "radius":{"kind":"constant","radius":1.0}}]
+            }}},"source_properties":{"tangent_propagation":"off"},"outputs":[]
+        }));
     wire["model"]["feature_input_topologies"] = json!([{
         "id":state,"input_of":common::feature_id(3),"bodies":[wire["geometry"]["bodies"][0]["id"]],
         "edges":[edge],"faces":["synthetic:input:face#front","synthetic:input:face#left"],
@@ -945,9 +940,13 @@ fn unequal_chamfers_keep_a_named_loss_when_the_shared_writer_cannot_prove_them()
 #[test]
 fn selected_line_regions_keep_their_extrude_beside_an_unused_ellipse() {
     let (model, mut report) = typed_plate(|entities| {
-        entities.push(common::entity(1, 5, json!({"kind":"ellipse","value":{
-            "center":{"u":40.0,"v":40.0},"major":[1.0,0.0],"radii":[3.0,1.0]
-        }})));
+        entities.push(common::entity(
+            1,
+            5,
+            json!({"kind":"ellipse","value":{
+                "center":{"u":40.0,"v":40.0},"major":[1.0,0.0],"radii":[3.0,1.0]
+            }}),
+        ));
     });
     let doc = write_synthetic(&model, &mut report);
     let sketch = doc["features"]
@@ -1487,7 +1486,11 @@ fn sketch_only_model() -> (Model, Report) {
     };
     let model = common::with_design(
         base,
-        vec![common::feature(1, "Sketch", json!({"kind":"sketch","value":common::sketch_id(1)}))],
+        vec![common::feature(
+            1,
+            "Sketch",
+            json!({"kind":"sketch","value":common::sketch_id(1)}),
+        )],
         vec![common::square_sketch(1, 1, 10.0)],
         vec![],
     );
