@@ -620,7 +620,10 @@ mod tests {
             (
                 "sheet_metal_bend",
                 json!({"plate":"test:design:feature#4",
-                "inside_radius":2.0,"attachment":attachment}),
+                "inside_radius":2.0,"attachment":attachment,
+                "relief":{"form":"style_default","width":1.0,"depth":0.5,
+                    "minimum_remnant":0.0,"seam_gap":0.0},
+                "transition":{"form":"style_default","radius":0.0}}),
                 "attached_bend",
             ),
         ] {
