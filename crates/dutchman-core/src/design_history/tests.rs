@@ -2395,3 +2395,50 @@ fn sketches_outside_the_timeline_remain_references_without_extra_features() {
         .iter()
         .all(|f| f["id"] != feature_id(3)));
 }
+
+#[test]
+fn sketch_dimensions_require_one_numeric_design_parameter() {
+    for resolved in [false, true] {
+        let ir = design_only(
+            vec![feature(
+                1,
+                "Sketch",
+                json!({"kind":"sketch","value":sketch_id(1)}),
+            )],
+            vec![square_sketch(1, 1)],
+            None,
+        );
+        let mut wire = crate::ir_wire::to_value(&ir).unwrap();
+        let parameter = "test:design:parameter#length";
+        if resolved {
+            wire["design"]["parameters"] = json!([{
+                "id":parameter,"scope":SCOPE,"owner":{"kind":"feature","value":feature_id(1)},"name":"Length",
+                "kind":{"kind":"quantity","value":{"length":1,"mass":0,"angle":0,"time":0}},
+                "unit":[{"symbol":"mm","power":1}],"definition":{"kind":"driven"},
+                "value":{"kind":"number","value":10.0},"native_options":{},"source_settings":{}
+            }]);
+        }
+        wire["design"]["sketch_constraints"] = json!([{
+            "id":"test:design:sketch-constraint#length","sketch":sketch_id(1),
+            "relation":{"kind":"length","value":{"of":["test:design:sketch-entity#10"],
+                "value":{"kind":"parameter","value":parameter}}},
+            "native_options":{},"source_settings":{}
+        }]);
+        let ir = crate::ir_wire::from_value(wire).unwrap();
+        let projected = crate::ir_wire::to_value(&ir).unwrap();
+        let constraints = projected["model"]["sketch_constraints"].as_array().unwrap();
+        assert_eq!(constraints.len(), 1);
+        let definition = &constraints[0]["definition"];
+        if resolved {
+            assert_eq!(definition["kind"], "distance");
+            assert_eq!(definition["parameter"], parameter);
+        } else {
+            assert_eq!(definition["kind"], "native");
+            assert_eq!(
+                definition["native_kind"],
+                "dimension with unresolved parameter"
+            );
+            assert!(definition.get("parameter").is_none());
+        }
+    }
+}

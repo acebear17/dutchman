@@ -179,3 +179,7 @@ retain their entities without gaining an editable timeline feature. Synthetic
 snapshot-only inputs use an unordered group rather than inventing a recipe.
 When a synthetic producer explicitly clears its outputs, its previous tool and
 after-feature checkpoints must also be removed; unrelated checkpoints remain.
+
+Sketch dimensions become editable parameter references only when the design holds
+one matching parameter with a finite numeric value. A missing or unresolved value
+keeps the dimension as a native relation instead of inventing a usable dimension.
