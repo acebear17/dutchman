@@ -283,14 +283,3 @@ curved faces against the source. Exact curved boundaries are not guaranteed. Thi
 is not proof that a surface was tessellated: planar faces can already be present in the
 stored native body, before Dutchman writes STEP. Dutchman does not infer replacement
 analytic surfaces from those planes.
-
-### Inspecting unresolved datum structure
-
-For a private-file investigation, `lanejob/planes.sh` builds the CLI and the
-`dutchman-core` example `plane_structure`, then groups the first blocked feature
-of each part by its design schema structure. Run it on the same mounted input as
-`lanejob/m.sh`. Its `.lane/out/planes.counts.txt` contains only aggregate counts,
-allowlisted variant names and field-presence flags. It does not retain conversion
-reports or part output. Evaluation origin flags describe geometry in a related
-state, not proof of the datum's placement. No missing datum origin is inferred
-from body geometry, witnesses or unrelated evaluations.

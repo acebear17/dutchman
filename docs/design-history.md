@@ -86,7 +86,7 @@ identities as neutral coincidence loci. Other operand forms retain the native
 fallback rather than guessing a local entity or dropping a constraint.
 
 Fractional quantity regression coverage checks the retained quantity adapter
-against a conflicting numeric default, then projects the resolved millimetre
+against a conflicting numeric default, then projects the resolved millimeter
 value through an owned typed design parameter. It preserves the source expression,
 consumer binding and expected extrusion length; native codec evaluation remains
 a separate decoding responsibility.
