@@ -227,3 +227,8 @@ and placed holes constrained to sketch picks also retain their specific refusals
 
 Synthetic cached sketch placements carry prerequisite feature picks in construction
 inputs. Construction post-processing steps are not feature dependencies.
+
+Historical sweep edges may carry distinct native text names as provenance. Those
+names do not prove geometry: every resolved edge must belong to exactly one
+captured input state for the consuming feature. Missing or ambiguous states and
+foreign edges retain their named refusals.
