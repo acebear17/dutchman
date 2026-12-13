@@ -311,9 +311,17 @@ fn operation(
             let attachment = attachment(data, feature, plan)?;
             let mut row = json!({"plate":plate,"attachment":attachment,
                 "inside_radius":number(data.get("inside_radius").ok_or("its attached bend inside_radius is missing")?)?});
-            if let Some(form) = data.get("transition_form") {
-                row["transition"] = json!({"form":form,"radius":number(data.get("transition_radius")
-                    .ok_or("its attached bend transition radius is missing")?)?});
+            if data.get("transition_form").is_some() || data.get("transition_radius").is_some() {
+                let mut transition = serde_json::Map::new();
+                if let Some(form) = data.get("transition_form") {
+                    transition.insert("form".into(), form.clone());
+                }
+                if let Some(radius) = data.get("transition_radius") {
+                    transition.insert("radius".into(), json!(number(radius)?));
+                }
+                if let Some(fields) = row.as_object_mut() {
+                    fields.insert("transition".into(), Value::Object(transition));
+                }
             }
             for key in ["relief", "transition"] {
                 if let Some(value) = data.get(key) {

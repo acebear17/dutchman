@@ -232,3 +232,8 @@ Historical sweep edges may carry distinct native text names as provenance. Those
 names do not prove geometry: every resolved edge must belong to exactly one
 captured input state for the consuming feature. Missing or ambiguous states and
 foreign edges retain their named refusals.
+
+Attached sheet-metal bends read the design schema's separate `transition_form`
+and `transition_radius` fields and retain both in the projected transition.
+Repeated resolved body picks keep a plain-language refusal even when typed
+selection validation rejects the repeated identities first.
