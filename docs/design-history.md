@@ -309,3 +309,8 @@ FreeCAD construction binders retain their helper role when the typed operation
 uses its `fcstd:` qualified source kind. Only the two known ShapeBinder and
 SubShapeBinder classes receive that role. A used binder still needs proved
 source geometry; unrelated codec names do not gain a helper exemption.
+
+Symmetric span projection accepts an explicitly stated whole amount as the total
+span, and a half amount as the distance on each side. The retained total/per_side
+spellings keep the same interpretation. Missing or unknown measures, nonpositive
+amounts and totals that overflow still decline; projection never guesses a measure.
