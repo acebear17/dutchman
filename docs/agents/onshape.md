@@ -68,7 +68,7 @@ parameter identity. Dependent source expressions use reference tokens, preservin
 units and resolved lengths. A fallback fixture keeps the same typed parameters
 while leaving the sketch attachment unresolved; assert that no sketch maps.
 
-Inch writer fixtures retain millimetre cached lengths while their display units
+Inch writer fixtures retain millimeter cached lengths while their display units
 are inches, and symmetric spans state whether the amount is total. An explicitly
 unread input-edge selection keeps its blend kind and dimensions for a named writer
 refusal; native provenance and final-state selections still need their own proof.
