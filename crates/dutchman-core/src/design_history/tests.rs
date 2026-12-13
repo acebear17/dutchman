@@ -2260,3 +2260,57 @@ fn linked_planes_use_resolved_source_or_current_input_witness() {
         }
     }
 }
+
+#[test]
+fn opaque_fusion_without_result_leaves_later_extrude_projectable() {
+    let mut ir = design_only(
+        vec![
+            feature(1, "", native("f3d:opaque")),
+            feature(2, "Block", extrude(1, Some(blind(5.0)), new_body())),
+        ],
+        vec![square_sketch(1, 2)],
+        None,
+    );
+    project(&mut ir, &mut Report::default()).unwrap();
+    let rows = rows(&ir);
+    assert_eq!(
+        rows[0]["source_properties"]["skipped_opaque_fusion"],
+        "true"
+    );
+    assert_eq!(operation(rows.last().unwrap())["kind"], "extrude");
+}
+
+#[test]
+fn opaque_fusion_with_after_evaluation_stays_a_blocker() {
+    let mut ir = with_final_cube(design_only(
+        vec![feature(1, "", native("f3d:opaque"))],
+        vec![],
+        None,
+    ));
+    assert_eq!(
+        project(&mut ir, &mut Report::default())
+            .unwrap()
+            .unprojected,
+        1
+    );
+    assert!(rows(&ir)[0]["source_properties"]
+        .get("skipped_opaque_fusion")
+        .is_none());
+}
+
+#[test]
+fn opaque_fusion_with_later_input_stays_a_blocker() {
+    let ir = design_only(
+        vec![
+            feature(1, "", native("f3d:opaque")),
+            feature(2, "Consumer", native("f3d:opaque")),
+        ],
+        vec![],
+        None,
+    );
+    let mut design = serde_json::to_value(&ir.design).unwrap();
+    design["features"][1]["inputs"] = json!([{"kind":"feature", "value":feature_id(1)}]);
+    let plan = super::Plan::new(&design).unwrap();
+    let feature = &plan.features[&feature_id(1)];
+    assert!(!plan.skippable_opaque(feature, &feature["definition"]["operation"], &feature_id(1)));
+}

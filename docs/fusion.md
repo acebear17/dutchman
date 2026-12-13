@@ -1183,3 +1183,8 @@ Design-history projection indexes stored evaluations once per projection and res
 only when needed for input topology or body bindings. Tool evaluations whose result is not
 used are no longer resolved in a discarded preliminary pass. These performance changes keep
 the same projected history and final-body bindings.
+
+Unnamed opaque Fusion operations with no stored result and no later input consumers
+are reported as left out: “an unidentified Fusion operation with no stored result was
+skipped”. Later history continues to map. Final geometry verification still decides
+whether the history can be retained; a mismatch keeps the imported final shape.
