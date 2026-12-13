@@ -545,3 +545,8 @@ The Onshape spline-domain regression builds its four-pole polynomial curve in
 code. It checks source-domain admission on the retained geometry adapter, then
 constructs typed design records to check projection of the complete knot domain
 and native fallback for a rejected trimmed source curve.
+
+The FreeCAD MCP/CLI contents parity regression uses the existing public CC0
+`freecad-1.1.4-A01/P01a.FCStd` recipe above. It is copied unchanged to the test's
+project folder; no native object summaries are manufactured or edited. Its
+feature-count/verdict, CLI parity and no-output/no-evaluator assertions remain.
