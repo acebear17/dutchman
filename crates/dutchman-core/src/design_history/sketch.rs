@@ -457,12 +457,15 @@ impl Sketches<'_> {
         }
         let ordered = fragments::ring(ring, &curves).ok()?;
         let edges = ordered.as_array()?;
-        Some(json!(edges.iter().map(|edge| json!({
-            "entity":edge.get("entity"),
-            "reversed":if hole && edges.len() == 1 { true } else {
-                edge.get("reversed").and_then(Value::as_bool).unwrap_or(false)
-            }
-        })).collect::<Vec<_>>()))
+        Some(json!(edges
+            .iter()
+            .map(|edge| json!({
+                "entity":edge.get("entity"),
+                "reversed":if hole && edges.len() == 1 { true } else {
+                    edge.get("reversed").and_then(Value::as_bool).unwrap_or(false)
+                }
+            }))
+            .collect::<Vec<_>>()))
     }
 
     fn boundaries(&self, sketch: &str) -> Vec<Value> {

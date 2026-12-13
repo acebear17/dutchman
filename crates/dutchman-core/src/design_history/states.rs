@@ -387,10 +387,12 @@ impl<'a> StateIndex<'a> {
         let Some(place) = self.outputs.places.get(feature) else {
             return false;
         };
-        self.evaluations.at(place.scope, &place.before).is_some_and(|evaluation| {
-            evaluation.status == cadmpeg_ir::design::evaluation::EvaluationStatus::Current
-                && self.resolve(evaluation).is_some()
-        })
+        self.evaluations
+            .at(place.scope, &place.before)
+            .is_some_and(|evaluation| {
+                evaluation.status == cadmpeg_ir::design::evaluation::EvaluationStatus::Current
+                    && self.resolve(evaluation).is_some()
+            })
     }
 
     pub(super) fn input_topology(&self, feature: &str) -> Option<Value> {
