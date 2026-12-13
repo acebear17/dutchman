@@ -1210,3 +1210,8 @@ refused native pick can additionally resolve through its explicit neutral body
 identity when exactly one earlier stored feature result holds that identity.
 Missing, ambiguous, and forward identities remain refused; native expressions
 are not interpreted. This fallback preserves join, cut, intersection, and tool retention.
+
+Whole selected design-layer profile boundaries read only their named carriers.
+An unrelated curve does not block that boundary's projection. Fragment selections
+still require the sketch's complete nonconstruction arrangement to prove their
+cut counts; unsupported intersections and ambiguous chains remain unsupported.
