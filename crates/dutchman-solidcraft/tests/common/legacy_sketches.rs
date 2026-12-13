@@ -68,7 +68,7 @@ pub(super) fn translate(source: &Value, wire: &mut Value) {
                     } else {
                         profile["value"]["profiles"].as_array().and_then(|indices| indices.iter().map(|i| {
                         let boundary = row["profiles"].get(usize::try_from(i.as_u64()?).ok()?)?.as_array()?;
-                        let outer: Vec<_> = boundary.iter().map(|e| json!({"entity":e["entity"],"reversed":e["reversed"].as_bool().unwrap_or(false)})).collect();
+                        let outer: Vec<_> = boundary.iter().map(|e| json!({"entity":e["entity"]})).collect();
                         Some(json!({"target":{"kind":"sketch_region","value":{"sketch":sketch,"region":{"outer":outer,"holes":[]}}}}))
                     }).collect::<Option<Vec<Value>>>())
                     };
@@ -159,7 +159,7 @@ pub(super) fn translate(source: &Value, wire: &mut Value) {
                     let outer: Vec<Value> = boundary
                         .into_iter()
                         .flatten()
-                        .map(|edge| json!({"entity": edge["entity"],"reversed":edge["reversed"].as_bool().unwrap_or(false)}))
+                        .map(|edge| json!({"entity": edge["entity"]}))
                         .collect();
                     Some(
                         json!({"target": {"kind": "sketch_region", "value": {"sketch": sketch,
@@ -237,7 +237,7 @@ fn region_picks(
         } else if r["kind"] == "loops" {
             let ring = |index: &Value| -> Option<Value> {
                 let edges = sketch_row["profiles"].get(usize::try_from(index.as_u64()?).ok()?)?.as_array()?;
-                Some(json!(edges.iter().map(|e| json!({"entity":e["entity"],"reversed":e["reversed"].as_bool().unwrap_or(false)})).collect::<Vec<_>>()))
+                Some(json!(edges.iter().map(|e| json!({"entity":e["entity"]})).collect::<Vec<_>>()))
             };
             let outer = ring(r.get("outer")?)?;
             let holes: Option<Vec<_>> = r.get("holes")?.as_array()?.iter().map(ring).collect();
@@ -541,7 +541,7 @@ mod loft_region_regressions {
     use super::*;
 
     #[test]
-    fn loft_regions_keep_the_selected_loop_and_its_winding() {
+    fn loft_regions_keep_the_selected_loop() {
         let source = json!({"model":{
             "features":[{"id":"test:design:feature#1","definition":{"value":{
                 "kind":"loft","value":{"sections":[{"kind":"profile","value":{
@@ -568,7 +568,7 @@ mod loft_region_regressions {
         let outer = &selection["picks"]["value"][0]["target"]["value"]["region"]["outer"];
         assert_eq!(
             outer,
-            &json!([{"entity":"test:design:sketch-entity#2","reversed":true}])
+            &json!([{"entity":"test:design:sketch-entity#2"}])
         );
     }
 }
