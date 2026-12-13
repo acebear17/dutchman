@@ -1739,6 +1739,12 @@ when intersections prove the stated fragment count and the boundary closes uniqu
 Unsupported intersection geometry or ambiguous cuts retain a named refusal. Trimmed
 boundaries then use the history writer's existing interior-point checks.
 
+Fragment-based sketch region recovery ignores standalone sketch points when computing
+carrier intersections and excludes construction entities from the profile arrangement.
+Points cannot divide a curve; a boundary that names a point
+still stays unsupported. Recovered boundaries retain the closure and interior-point
+checks before they can supply an editable profile.
+
 ### Review a completed batch
 
 The app groups completed results so you can review both successes and problems:
