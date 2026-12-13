@@ -517,3 +517,9 @@ The code-built bundles in `src/onshape/rereview.rs` reuse only the STEP export
 from `onshape-default-plane-regions.onshape-bundle` as synthetic final geometry.
 Their feature responses and historical body-detail snapshots are built independently
 in code. The STEP member has the same synthetic origin documented above.
+
+The point-to-coordinate-frame helper regression also uses the in-code 10 mm pad
+above. Its resolved frame explicitly picks the synthetic datum point through a
+design-layer datum reference; it does not depend on a legacy FreeCAD reader's
+object links. The long-note CLI regression supplies a typed synthetic `Report`
+to the public note renderer; no CAD diagnostic fixture is needed for that check.
