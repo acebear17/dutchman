@@ -335,6 +335,7 @@ fn attached_bends_preserve_the_explicit_plate_pair_and_own_input_edges() {
             json!(["test:geometry:edge#attachment"])
         );
         assert_eq!(row["value"]["relief"]["width"], 1.0);
+        assert_eq!(row["value"]["transition"]["form"], "style_default");
         assert_eq!(row["value"]["transition"]["radius"], 0.0);
     }
 }
