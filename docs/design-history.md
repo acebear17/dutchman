@@ -281,3 +281,8 @@ therefore keeps its specific refusal even when the input geometry is incomplete.
 A sweep whose selected region fails boundary reconstruction remains unprojected
 with that boundary's specific refusal reason. Recording an unresolved region does
 not establish a successfully projected editable sweep.
+Synthetic generated-edge fixtures replace native-only identity annotations when
+they state a sketch producer; resolved input identities and replay checks remain.
+Corner Join and typed sheet-rule positive regressions target SolidCraft 0.53.0
+explicitly, with separate refusal checks for 0.52.0. The writer's release gates
+and default target are unchanged.
