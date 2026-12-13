@@ -88,3 +88,13 @@ fn native_edge_picks_require_unique_members_of_the_captured_input() {
     selection["picks"]["value"][0]["resolved"] = json!([]);
     assert!(reader.read(&selection, "path").is_err());
 }
+
+#[test]
+fn native_path_picks_name_the_unresolved_selection() {
+    let mut doc = document();
+    doc["design"]["features"][0]["definition"]["operation"]["value"]["path"] =
+        selection(json!({"kind":"native","value":{}}));
+    let reason = operand(&doc).unwrap_err();
+    assert!(reason.contains("native selection records"), "{reason}");
+    assert!(reason.contains("select resolved sketch curves"), "{reason}");
+}
