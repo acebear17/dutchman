@@ -161,3 +161,10 @@ independent decoded bodies with no written occurrence still count as omissions.
 Tapped-hole history retains the named thread standard beside its designation.
 An explicitly stated thread standard takes precedence over the hole's standard;
 when the thread has none, both the name and size use the hole standard.
+
+An input edge whose producer is not stated can still name one resolved edge of a
+captured input state. It must pass the same input-membership and writer replay
+proofs as a generated pick; a producer identity is not invented for it.
+One-sided extrusion taper is projected when the source explicitly places its
+neutral plane at the origin, tapers holes with the region, and states the forward
+blind span and end angle. Other taper constructions keep a named refusal.
