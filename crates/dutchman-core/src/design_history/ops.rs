@@ -817,9 +817,6 @@ fn blend(
             };
             let dimension = match super::json::kind(size) {
                 Some("radius") => json!({"kind":"constant","radius":payload(size)}),
-                Some("offsets") => {
-                    return Err("fillets other than constant-radius are not supported yet".into())
-                }
                 Some("chord") => json!({"kind":"chordal","chord_length":payload(size)}),
                 Some("distance") => json!({"kind":"distance","distance":payload(size)}),
                 Some("distances") => {
@@ -828,7 +825,7 @@ fn blend(
                 Some("distance_angle") => {
                     json!({"kind":"distance_angle","distance":payload(size).get("distance"),"angle":payload(size).get("angle")})
                 }
-                Some("offsets") if kind == "fillet" => {
+                Some("offsets") => {
                     return Err(
                         "fillets other than constant-radius or chord-length are not supported yet"
                             .into(),
