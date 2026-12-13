@@ -387,7 +387,7 @@ impl<'a> StateIndex<'a> {
         let Some(place) = self.outputs.places.get(feature) else {
             return false;
         };
-        evaluation(self.ir, place.scope, &place.before).is_some_and(|evaluation| {
+        self.evaluations.at(place.scope, &place.before).is_some_and(|evaluation| {
             evaluation.status == cadmpeg_ir::design::evaluation::EvaluationStatus::Current
                 && self.resolve(evaluation).is_some()
         })
