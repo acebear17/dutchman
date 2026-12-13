@@ -566,9 +566,6 @@ mod loft_region_regressions {
         let _: cadmpeg_ir::design::selection::OrderedSelection =
             serde_json::from_value(picks).unwrap();
         let outer = &selection["picks"]["value"][0]["target"]["value"]["region"]["outer"];
-        assert_eq!(
-            outer,
-            &json!([{"entity":"test:design:sketch-entity#2"}])
-        );
+        assert_eq!(outer, &json!([{"entity":"test:design:sketch-entity#2"}]));
     }
 }
