@@ -1163,3 +1163,8 @@ as geometry with a named reason; bare picks still need cadmpeg#3611. This proof
 applies to both `origin.faces` and the start and end of a span. It never searches
 the final body for a replacement face. Witnesses with additional constraints are
 not supported yet.
+
+Design-history sketch projection preserves unique entity references when an assembly
+member qualifier is omitted. Stored stream paths remain part of the identity, and
+ambiguous references remain unsupported. Native region text on named sketch picks
+is retained for the profile mapper. Sketch points do not partition trimmed regions.
