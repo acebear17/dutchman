@@ -273,3 +273,8 @@ If the hole's body target is unread and its stored input state has one body,
 Dutchman uses that body only after replay confirms exactly one body still exists
 before the hole. Zero or several bodies stop the feature. The informational note
 is "its target body is not stated in the file; Dutchman used the only body at this point".
+
+Sheet faces with named input sketch regions use the same boundary proof as extrusions:
+selected loops remain selected, and unresolved boundaries retain a named refusal.
+Extrusion modes whose SolidCraft equivalence is not established remain unsupported;
+the refusal names the stated mode rather than silently treating it as a solid extrusion.
