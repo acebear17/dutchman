@@ -263,7 +263,7 @@ pub(super) fn profile<'a>(
         Some("sketch") => payload(target)
             .as_str()
             .ok_or("its whole-sketch profile identity is not stated as text")?,
-        Some("sketch_region") => text(payload(target), "sketch")
+        Some("sketch_region" | "sketch_loop_region") => text(payload(target), "sketch")
             .ok_or("its profile region does not state its sketch identity")?,
         Some("sketch_entity") => {
             let id = payload(target)
@@ -289,7 +289,9 @@ pub(super) fn profile<'a>(
         }
         let same = match kind(target) {
             Some("sketch") => payload(target).as_str() == Some(sketch),
-            Some("sketch_region") => text(payload(target), "sketch") == Some(sketch),
+            Some("sketch_region" | "sketch_loop_region") => {
+                text(payload(target), "sketch") == Some(sketch)
+            }
             Some("sketch_entity") => {
                 payload(target)
                     .as_str()
