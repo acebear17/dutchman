@@ -1538,6 +1538,7 @@ pub(crate) fn replay_named(
                     .iter()
                     .enumerate()
                     .map(|(index, body)| Placed {
+                        lengths: box_lengths(body.bounds),
                         center: body.center,
                         size: body.size,
                         volume: eval
@@ -1661,6 +1662,7 @@ pub(crate) fn source_checkpoint(
         .iter()
         .enumerate()
         .map(|(index, body)| Placed {
+            lengths: box_lengths(body.bounds),
             center: body.center,
             size: body.size,
             volume: eval
@@ -2162,6 +2164,7 @@ mod extent_surface_tests {
 /// Where a replayed body is: the centre and diagonal of its box, when SolidCraft gives them.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Placed {
+    pub lengths: Option<[f64; 3]>,
     pub center: Option<[f64; 3]>,
     pub size: Option<f64>,
     pub volume: Option<f64>,
@@ -2172,6 +2175,7 @@ pub(crate) struct Placed {
 /// is the solid's own (`exact`) or one over points sampled on its edges.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct StoredBody {
+    pub lengths: Option<[f64; 3]>,
     pub center: [f64; 3],
     pub exact: bool,
     pub volume: Option<f64>,
@@ -2292,6 +2296,68 @@ pub(crate) fn bodies_match(stored: Option<&[StoredBody]>, replayed: Option<&[Pla
         }
         _ => false,
     }
+}
+
+fn box_lengths(bounds: Option<([f64; 3], [f64; 3])>) -> Option<[f64; 3]> {
+    let (low, high) = bounds?;
+    let lengths = [
+        high.first()? - low.first()?,
+        high.get(1)? - low.get(1)?,
+        high.get(2)? - low.get(2)?,
+    ];
+    lengths
+        .iter()
+        .all(|v| v.is_finite() && *v >= 0.0)
+        .then_some(lengths)
+}
+
+/// Outside cuts must also prove that no material remains outside the estimated region.
+/// Pair once by center, then compare that same body's box lengths.
+pub(crate) fn outside_bodies_match(
+    stored: &[StoredBody],
+    replayed: Option<&[Placed]>,
+) -> Result<(), String> {
+    let missing = "the recorded result has no measured size at this step";
+    let replayed = replayed.ok_or(missing)?;
+    if stored.is_empty() || stored.len() != replayed.len() {
+        return Err("the outside cut's result body count differs from the recorded result".to_owned());
+    }
+    let mut free: Vec<_> = replayed.iter().collect();
+    for body in stored {
+        let want = body.lengths.ok_or(missing)?;
+        let (minimum, share) = if body.exact {
+            crate::tolerances::STORED_EXACT
+        } else {
+            crate::tolerances::STORED_SAMPLED
+        };
+        let mut nearest: Option<(usize, f64, f64)> = None;
+        for (slot, got) in free.iter().enumerate() {
+            let center = got.center.ok_or("a replayed result body has no measured center")?;
+            let size = got.size.ok_or(missing)?;
+            let distance = body
+                .center
+                .iter()
+                .zip(center)
+                .map(|(a, b)| (a - b).powi(2))
+                .sum::<f64>()
+                .sqrt();
+            if nearest.is_none_or(|(_, best, _)| distance < best) {
+                nearest = Some((slot, distance, (size * share).max(minimum)));
+            }
+        }
+        let (slot, distance, tolerance) = nearest.ok_or(missing)?;
+        let got = free.get(slot).ok_or(missing)?.lengths.ok_or(missing)?;
+        if !distance.is_finite()
+            || distance > tolerance
+            || want.iter().zip(got).any(|(a, b)| {
+                !a.is_finite() || !b.is_finite() || (a - b).abs() > 2.0 * tolerance
+            })
+        {
+            return Err("the outside cut's result box differs from the recorded result at this step".to_owned());
+        }
+        free.remove(slot);
+    }
+    Ok(())
 }
 
 /// What is wrong with a design's body `volumes` in SolidCraft, for a design with
@@ -3551,14 +3617,34 @@ mod tests {
     use super::*;
 
     #[test]
+    fn outside_results_require_the_paired_box_and_body_count() {
+        let stored = [StoredBody { center: [0.0; 3], lengths: Some([10.0; 3]), exact: true, volume: None, faces: None }];
+        let right = Placed { center: Some([0.0; 3]), lengths: Some([10.0; 3]), size: Some(18.0), volume: None, faces: None };
+        assert_eq!(outside_bodies_match(&stored, Some(&[right])), Ok(()));
+        let leftover = Placed { lengths: Some([20.0, 10.0, 10.0]), ..right };
+        assert!(outside_bodies_match(&stored, Some(&[leftover])).is_err());
+        assert!(outside_bodies_match(&stored, Some(&[right, right])).is_err());
+        for (source, replay) in [
+            ([StoredBody { lengths: None, ..stored[0] }], right),
+            (stored, Placed { lengths: None, ..right }),
+        ] {
+            assert_eq!(outside_bodies_match(&source, Some(&[replay])).as_ref().map_err(String::as_str), Err("the recorded result has no measured size at this step"));
+        }
+        assert!(bodies_match(Some(&stored), Some(&[leftover, right])));
+        assert_eq!(bodies_differ(Some(&stored), Some(&[leftover])), None);
+    }
+
+    #[test]
     fn a_partial_history_with_other_bodies_than_the_source_is_said_to_differ() {
         let at = |x: f64, size: f64| Placed {
+            lengths: None,
             center: Some([x, 0.0, 0.0]),
             size: Some(size),
             volume: None,
             faces: None,
         };
         let approximate = |center: [f64; 3]| StoredBody {
+            lengths: None,
             center,
             exact: false,
             volume: None,
@@ -3585,6 +3671,7 @@ mod tests {
         );
         // One body each, but the replay's is the small piece the source no longer has.
         let piece = Placed {
+            lengths: None,
             center: Some([0.0, 24.8, 1.5]),
             size: Some(6.6),
             volume: None,
@@ -3596,6 +3683,7 @@ mod tests {
         );
         // An approximate stored centre must also be close to the replayed centre.
         let near = Placed {
+            lengths: None,
             center: Some([0.0, 26.0, 1.5]),
             size: Some(30.0),
             volume: None,
@@ -3608,6 +3696,7 @@ mod tests {
         // An exact stored box is the solid's own: the same 13.8 mm is a different body, and
         // only a centre within 1% of the size (at least 0.5 mm) matches.
         let exact = [StoredBody {
+            lengths: None,
             center: [0.0, 12.2, 1.5],
             exact: true,
             volume: None,
@@ -3618,6 +3707,7 @@ mod tests {
             Some("a retained body sits 13.8 mm from where the source has it at the same point")
         );
         let close = Placed {
+            lengths: None,
             center: Some([0.0, 12.4, 1.5]),
             size: Some(30.0),
             volume: None,
@@ -3635,6 +3725,7 @@ mod tests {
         assert_eq!(bodies_differ(Some(&one), None), None);
         // Nor a body without a box.
         let unknown = Placed {
+            lengths: None,
             center: None,
             size: None,
             volume: None,
@@ -3643,6 +3734,7 @@ mod tests {
         assert_eq!(bodies_differ(Some(&one), Some(&[unknown])), None);
         // Unmeasured or extra bodies are no difference, but they are no match either.
         let there = Placed {
+            lengths: None,
             center: Some([0.0, 12.2, 1.5]),
             size: Some(30.0),
             volume: None,
@@ -3660,6 +3752,7 @@ mod tests {
     #[test]
     fn approximate_stored_centres_allow_small_offsets_but_not_a_large_share_of_the_body() {
         let stored = [StoredBody {
+            lengths: None,
             center: [0.0; 3],
             exact: false,
             volume: None,
@@ -3667,6 +3760,7 @@ mod tests {
         }];
         let replayed = |offset: f64| {
             [Placed {
+                lengths: None,
                 center: Some([offset, 0.0, 0.0]),
                 size: Some(56.0),
                 volume: None,

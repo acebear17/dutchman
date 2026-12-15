@@ -481,6 +481,11 @@ fn checkpoint_centers(records: &Value) -> Option<Vec<crate::verify::StoredBody>>
         min.get(2)? * 0.5 + max.get(2)? * 0.5,
     ];
     Some(vec![crate::verify::StoredBody {
+        lengths: Some([
+            max.first()? - min.first()?,
+            max.get(1)? - min.get(1)?,
+            max.get(2)? - min.get(2)?,
+        ]),
         center,
         exact: true,
         volume: None,
@@ -535,6 +540,13 @@ fn stored_body_centers(feature: &Value) -> Option<Vec<crate::verify::StoredBody>
                 .map(|value| value.trim().parse::<f64>().ok().filter(|v| v.is_finite()))
                 .collect::<Option<_>>()?;
             Some(crate::verify::StoredBody {
+                lengths: property("body_box_lengths").and_then(|entries| {
+                    let mut matches = entries.split(';').filter_map(|entry| entry.rsplit_once(':')).filter(|(key, _)| key.trim() == id.trim());
+                    let (_, values) = matches.next()?;
+                    if matches.next().is_some() { return None; }
+                    let values = values.split(',').map(|v| v.trim().parse::<f64>().ok().filter(|v| v.is_finite() && *v >= 0.0)).collect::<Option<Vec<_>>>()?;
+                    <[f64; 3]>::try_from(values).ok()
+                }),
                 center: <[f64; 3]>::try_from(point).ok()?,
                 exact: exact.contains(id.trim()),
                 volume: None,
@@ -3329,7 +3341,7 @@ pub(crate) fn prove_blends(
         let at = pending.feature.saturating_add(inserted);
         if let Some(fields) = history.features.get_mut(at).and_then(Value::as_object_mut) {
             fields.remove(revolve::FACE_SIDE);
-            fields.remove(extrude::OUTSIDE_RESULT);
+
         }
         let shape_result = history
             .features
@@ -3370,6 +3382,9 @@ pub(crate) fn prove_blends(
                     first.get_or_insert((pending.outcome, why));
                 }
             }
+        }
+        if let Some(fields) = history.features.get_mut(at).and_then(Value::as_object_mut) {
+            fields.remove(extrude::OUTSIDE_RESULT);
         }
         let result_proof = history
             .features
@@ -6203,6 +6218,21 @@ mod tests {
     }
 
     #[test]
+    fn stored_lengths_are_paired_by_id_without_changing_centers() {
+        let feature = json!({"source_properties": {
+            "body_centers": "first:1,2,3;second:4,5,6",
+            "body_centers_exact": "first",
+            "body_box_lengths": "second:20,30,40;first:7,8,9"
+        }});
+        let bodies = stored_body_centers(&feature).unwrap();
+        assert_eq!(bodies[0].center, [1.0, 2.0, 3.0]);
+        assert_eq!(bodies[0].lengths, Some([7.0, 8.0, 9.0]));
+        assert!(bodies[0].exact);
+        assert_eq!(bodies[1].lengths, Some([20.0, 30.0, 40.0]));
+        assert!(!bodies[1].exact);
+    }
+
+    #[test]
     fn body_centers_with_incomplete_bodies_are_unknown() {
         let feature = json!({"source_properties": {
             "body_centers": "1:0,0,10",
@@ -6233,12 +6263,14 @@ mod tests {
             stored_body_centers(&feature),
             Some(vec![
                 crate::verify::StoredBody {
+                    lengths: None,
                     center: [0.0, 0.0, 10.0],
                     exact: true,
                     volume: None,
                     faces: None,
                 },
                 crate::verify::StoredBody {
+                    lengths: None,
                     center: [5.0, 0.0, 20.0],
                     exact: false,
                     volume: None,
@@ -6258,12 +6290,14 @@ mod tests {
             stored_body_centers(&feature),
             Some(vec![
                 crate::verify::StoredBody {
+                    lengths: None,
                     center: [0.0, 0.0, 10.0],
                     exact: true,
                     volume: None,
                     faces: None,
                 },
                 crate::verify::StoredBody {
+                    lengths: None,
                     center: [5.0, 0.0, 20.0],
                     exact: false,
                     volume: None,

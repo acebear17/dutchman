@@ -874,6 +874,13 @@ impl SolidCraftWriter {
                         return Err(why);
                     }
                 }
+                if history.features.iter().any(|feature| feature.get("id").and_then(Value::as_u64) == Some(id) && feature.get("_outside_result").is_some()) {
+                    verify::outside_bodies_match(stored, bodies.as_deref())?;
+                    return Ok(Fit::Matches(Measure {
+                        against: dutchman_core::InferredAgainst::StoredBodies,
+                        deviation: None,
+                    }));
+                }
                 if verify::bodies_match(Some(stored), bodies.as_deref()) {
                     Ok(Fit::Matches(Measure {
                         against: dutchman_core::InferredAgainst::StoredBodies,

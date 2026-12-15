@@ -952,8 +952,33 @@ fn group(
     Ok((Value::Object(out), pending))
 }
 
-/// Recover only from an earlier snapshot of the same unchanged body. Historical ids
-/// alone do not identify geometry in the final body or in an unrelated input state.
+/// Recovery may fill gaps, but cannot replace evidence already recorded at this step.
+fn sample_agrees(partial: &Value, sample: &Value) -> bool {
+    let same_point = |key| match partial.get(key) {
+        None | Some(Value::Null) => true,
+        Some(value) => match (v3(Some(value)), v3(sample.get(key))) {
+            (Some(a), Some(b)) => near(a, b),
+            _ => false,
+        },
+    };
+    let ends = match (v3(partial.get("start")), v3(partial.get("end"))) {
+        (Some(a), Some(b)) => match (v3(sample.get("start")), v3(sample.get("end"))) {
+            (Some(c), Some(d)) => (near(a, c) && near(b, d)) || (near(a, d) && near(b, c)),
+            _ => false,
+        },
+        _ => same_point("start") && same_point("end"),
+    };
+    let faces = match partial.get("faces").and_then(Value::as_array) {
+        Some(faces) if !faces.is_empty() => sample.get("faces").and_then(Value::as_array)
+            .is_some_and(|got| got.len() == faces.len() && faces.iter().all(|face| got.contains(face))),
+        _ => true,
+    };
+    let kind = partial.get("curve_kind").filter(|v| !v.is_null())
+        .is_none_or(|kind| sample.get("curve_kind") == Some(kind));
+    ends && faces && kind && same_point("interior")
+}
+
+/// Recover only from an earlier snapshot of the same unchanged body.
 fn recover_sample(
     feature: &Value,
     state: &Value,
@@ -1038,6 +1063,9 @@ fn recover_sample(
     let [sample] = candidates.as_slice() else {
         return None;
     };
+    if partial.is_some_and(|partial| !sample_agrees(partial, sample)) {
+        return None;
+    }
     let mut sample = (**sample).clone();
     sample.as_object_mut()?.insert("edge".into(), edge.clone());
     Some(sample)
@@ -4213,6 +4241,42 @@ mod tests {
                     json!("changed");
                 assert!(historical(&feature, &picks(&["a"]), &Context::testing(&model)).is_err());
             }
+        }
+    }
+
+    #[test]
+    fn recovered_samples_preserve_partial_evidence() {
+        let mut model = blend_edges();
+        let mut before = model["feature_input_topologies"][0].clone();
+        before["id"] = json!("before");
+        before["input_of"] = json!("earlier");
+        before["bodies"] = json!(["body"]);
+        before["body_writers"] = json!([{"body":"body","writer":"base"}]);
+        let mut sample = before["edge_geometry"][0].clone();
+        sample["faces"] = json!(["left", "right"]);
+        sample["curve_kind"] = json!("line");
+        before["edge_geometry"] = json!([sample.clone()]);
+        let state = &mut model["feature_input_topologies"][0];
+        state["bodies"] = before["bodies"].clone();
+        state["body_writers"] = before["body_writers"].clone();
+        model["features"] = json!([{"id":"earlier","ordinal":1}]);
+        model["feature_input_topologies"].as_array_mut().unwrap().push(before);
+        let ctx = Context::testing(&model);
+        let feature = json!({"id":"f","ordinal":2});
+        let state = &model["feature_input_topologies"][0];
+        let mut partial = sample.clone();
+        partial.as_object_mut().unwrap().remove("tangent");
+        assert!(recover_sample(&feature, state, &json!("a"), Some(&partial), &ctx).is_some());
+        for (key, value) in [
+            ("start", json!({"x":80,"y":90,"z":70})),
+            ("end", json!({"x":80,"y":90,"z":70})),
+            ("interior", json!({"x":80,"y":90,"z":70})),
+            ("faces", json!(["other", "right"])),
+            ("curve_kind", json!("circle")),
+        ] {
+            let mut contradictory = partial.clone();
+            contradictory[key] = value;
+            assert!(recover_sample(&feature, state, &json!("a"), Some(&contradictory), &ctx).is_none(), "{key}");
         }
     }
 
