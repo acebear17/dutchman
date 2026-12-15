@@ -249,9 +249,9 @@ mod curved_tests {
     }
 
     fn ellipse() -> Value {
-        json!({"kind":"ellipse","value":{"center":point(0.,0.),
+        json!({"kind":"ellipse","center":point(0.,0.),
             "axis":{"x":0.,"y":0.,"z":1.},"major_direction":point(1.,0.),
-            "major_radius":4.,"minor_radius":2.}})
+            "major_radius":4.,"minor_radius":2.})
     }
 
     fn spline(rational: bool, closed: bool) -> Value {
@@ -266,8 +266,8 @@ mod curved_tests {
         } else {
             json!({"kind":"polynomial","points":points})
         };
-        json!({"kind":"nurbs","value":{"degree":if closed { 3 } else { 2 },"knots":if closed { vec![0.,0.,0.,0.,1.,1.,1.,1.] } else { vec![0.,0.,0.,1.,1.,1.] },
-            "poles":poles,"periodic":false}})
+        json!({"kind":"nurbs","degree":if closed { 3 } else { 2 },"knots":if closed { vec![0.,0.,0.,0.,1.,1.,1.,1.] } else { vec![0.,0.,0.,1.,1.,1.] },
+            "poles":poles,"periodic":false})
     }
 
     fn model(curve: Value, range: Value, ends: [Value; 2]) -> cadmpeg_ir::CadIr {
@@ -454,11 +454,11 @@ mod curved_tests {
         }
         for weight in [Value::Null, json!(0.)] {
             let mut curve = spline(true, false);
-            curve["value"]["poles"]["points"][0]["weight"] = weight;
+            curve["poles"]["points"][0]["weight"] = weight;
             assert!(serde_json::from_value::<SolvedCurveGeometry>(curve).is_err());
         }
         let mut curve = ellipse();
-        curve["value"]["major_radius"] = Value::Null;
+        curve["major_radius"] = Value::Null;
         assert!(serde_json::from_value::<SolvedCurveGeometry>(curve).is_err());
         for (field, value) in [
             ("knots", json!([0., 1.])),
@@ -469,7 +469,7 @@ mod curved_tests {
             ),
         ] {
             let mut curve = spline(true, false);
-            curve["value"][field] = value;
+            curve[field] = value;
             assert!(serde_json::from_value::<SolvedCurveGeometry>(curve).is_err());
         }
     }

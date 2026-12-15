@@ -1955,15 +1955,15 @@ mod blend_tests {
     #[test]
     fn exact_blend_names_do_not_bypass_recorded_resolution() {
         let native = json!({"codec":"synthetic","value":{"kind":"text","value":"edge"}});
-        let state = json!({"edges":["synthetic:edge#a","synthetic:edge#b"],
-            "entity_names":[{"entity":{"kind":"edge","value":"synthetic:edge#a"},"native":native}]});
+        let state = json!({"edges":["synthetic:design:edge#a","synthetic:design:edge#b"],
+            "entity_names":[{"entity":{"kind":"edge","value":"synthetic:design:edge#a"},"native":native}]});
         for target in [
             json!({"kind":"native","value":{}}),
-            json!({"kind":"edge","value":"synthetic:edge#a"}),
+            json!({"kind":"entity","value":{"kind":"generated","value":{"kind":"edge","feature":"synthetic:design:feature#1"}}}),
         ] {
             let mut pick = json!({"target":target,"native":native,"resolved":[
-                {"kind":"edge","value":"synthetic:edge#a"},
-                {"kind":"edge","value":"synthetic:edge#b"}]});
+                {"kind":"edge","value":"synthetic:design:edge#a"},
+                {"kind":"edge","value":"synthetic:design:edge#b"}]});
             let _: cadmpeg_ir::design::selection::Picked =
                 serde_json::from_value(pick.clone()).unwrap();
             assert!(
@@ -1971,10 +1971,10 @@ mod blend_tests {
                     .unwrap_err()
                     .contains("multiple edges")
             );
-            pick["resolved"] = json!([{"kind":"edge","value":"synthetic:edge#b"}]);
+            pick["resolved"] = json!([{"kind":"edge","value":"synthetic:design:edge#b"}]);
             assert_eq!(
                 resolve_blend_edge(&pick, &state, state["edges"].as_array().unwrap()).unwrap(),
-                "synthetic:edge#b"
+                "synthetic:design:edge#b"
             );
         }
     }

@@ -7,7 +7,7 @@ fn document() -> Value {
     let delta = json!({"records":{},"removed":[],"names":[],"owners":{},"members":{},"instance_bodies":[],"poses":[]});
     json!({"design":{
         "scopes":[{"definition":"part","roots":["root"]}],
-        "containers":[{"kind":"ordered","value":{"id":"root","members":[
+        "containers":[{"kind":"ordered","value":{"id":"root","kind":"timeline","members":[
             {"kind":"feature","value":"a"},{"kind":"feature","value":"b"},
             {"kind":"feature","value":"loft"}]}}],
         "features":[{"id":"a","definition":{"operation":{"kind":"sketch"}}},
@@ -95,7 +95,7 @@ fn named_native_regions_reuse_the_extrude_profile_proof() {
     use super::super::tests::{feature_id, sketch_id, square_sketch};
     let (sketch, entities) = square_sketch(1, 1);
     let design = json!({"scopes":[{"definition":"part","roots":["root"]}],
-        "containers":[{"kind":"ordered","value":{"id":"root","members":[
+        "containers":[{"kind":"ordered","value":{"id":"root","kind":"timeline","members":[
             {"kind":"feature","value":feature_id(1)},
             {"kind":"feature","value":feature_id(2)}]}}],
         "features":[{"id":feature_id(1),"definition":{"operation":{"kind":"sketch","value":sketch_id(1)}}},

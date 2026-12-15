@@ -156,16 +156,25 @@ pub(crate) fn design_with_parameters(
         "occurrences": {}, "current": [], "unproduced": []}]);
     design["containers"] = json!([{"kind": "ordered", "value": {"id": TIMELINE, "kind": "timeline",
         "members": members, "folders": [], "rollback": rollback}}]);
-    let mut sketches = sketches;
-    for (sketch, _) in &mut sketches {
-        if features.iter().any(|feature| {
-            feature["id"] == sketch["owner"]
-                && feature["definition"]["operation"]["kind"] == "sketch"
-        }) {
-            sketch.as_object_mut().unwrap().remove("name");
+    // Native picks carry an object payload, including witness-only picks.
+    fn complete_native_picks(value: &mut Value) {
+        match value {
+            Value::Object(fields) => {
+                if let Some(target) = fields.get_mut("target").and_then(Value::as_object_mut) {
+                    if target.get("kind").and_then(Value::as_str) == Some("native") {
+                        target.entry("value").or_insert_with(|| json!({}));
+                    }
+                }
+                for child in fields.values_mut() {
+                    complete_native_picks(child);
+                }
+            }
+            Value::Array(rows) => rows.iter_mut().for_each(complete_native_picks),
+            _ => {}
         }
     }
     design["features"] = Value::Array(features);
+    complete_native_picks(&mut design["features"]);
     design["parameters"] = Value::Array(parameters);
     design["sketches"] = Value::Array(sketches.iter().map(|(s, _)| s.clone()).collect());
     design["sketch_entities"] = Value::Array(
