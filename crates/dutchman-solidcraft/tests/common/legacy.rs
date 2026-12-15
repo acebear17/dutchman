@@ -622,7 +622,10 @@ fn to_design(wire: &mut Value) {
                         rows.iter()
                             .find(|old| old["definition"] == row["definition"])
                     });
-                if previous.is_some_and(|old| old["definition"] == row["definition"]) {
+                if keep_sketches
+                    && keep_entities
+                    && previous.is_some_and(|old| old["definition"] == row["definition"])
+                {
                     if let Some(original) = original_design
                         .get("features")
                         .and_then(Value::as_array)
@@ -1252,6 +1255,9 @@ fn swept_profile(value: &Value) -> Option<Value> {
             .map(|id| json!({"target":{"kind":"spatial_sketch_entity","value":id}}))
             .collect();
         return Some(json!({"at":{"kind":"input"},"picks":{"kind":"named","value":picks}}));
+    }
+    if value["kind"] == "unresolved" {
+        return Some(json!({"at":{"kind":"input"},"picks":{"kind":"unread"}}));
     }
     if value["kind"] == "native" {
         return Some(
