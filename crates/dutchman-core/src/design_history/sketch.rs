@@ -949,10 +949,30 @@ pub(super) fn constraints(design: &Value, sketches: &[Value]) -> Vec<Value> {
             if kind(operand) != Some("entity") { return None; }
             roles.locus(sketch, payload(operand).as_str()?)
         };
+        let is_line = |id: &str| {
+            let curve = roles.entity(sketch, id).and_then(|entity| {
+                match entity.pointer("/definition/kind").and_then(Value::as_str) {
+                    Some("free") => entity.pointer("/definition/value"),
+                    Some("defined") => entity.pointer("/definition/value/solved"),
+                    _ => None,
+                }
+            });
+            curve.and_then(kind) == Some("line")
+        };
         let definition = match kind(relation)? {
             "length" | "distance" | "radial" | "angle" if parameter().is_none() =>
                 json!({"kind":"native", "native_kind":"dimension with unresolved parameter",
                     "entities":[], "operands":[], "native_properties":{}}),
+            "coincident" if v.get("contact").is_none_or(Value::is_null)
+                && (locus("a").is_some() || locus("b").is_some())
+                && ((v.pointer("/a/kind").and_then(Value::as_str) == Some("frame")
+                    && v.pointer("/a/value").and_then(Value::as_str) == Some("origin"))
+                    || (v.pointer("/b/kind").and_then(Value::as_str) == Some("frame")
+                        && v.pointer("/b/value").and_then(Value::as_str) == Some("origin"))) => {
+                let point = locus("a").or_else(|| locus("b"))?;
+                json!({"kind":"point_coordinate_values", "point":point,
+                    "values":[0.0,0.0]})
+            }
             "coincident" if locus("a").is_some() && locus("b").is_some()
                 && v.get("contact").is_none_or(Value::is_null) =>
                 json!({"kind":"coincident_loci", "loci":[locus("a")?, locus("b")?]}),
@@ -977,6 +997,19 @@ pub(super) fn constraints(design: &Value, sketches: &[Value]) -> Vec<Value> {
                 json!({"kind": "equal", "first": payload(a), "second": payload(b)})
             }
             "distance" if v.get("doubled").and_then(Value::as_bool) != Some(true) => {
+                let first = locus("a")?;
+                let second = locus("b")?;
+                // Onshape's LENGTH reads as the distance between a line's ends. Keep it as the
+                // line's length; an arc's ends are its chord, not its length.
+                if sketch.starts_with("onshape:")
+                    && v.get("along").is_none_or(Value::is_null)
+                    && payload(&first).as_str().is_some_and(is_line)
+                    && first.get("value") == second.get("value")
+                    && matches!((kind(&first), kind(&second)),
+                        (Some("start"), Some("end")) | (Some("end"), Some("start")))
+                {
+                    json!({"kind":"distance", "entities":[payload(&first)], "parameter":parameter()?})
+                } else {
                 let axis = match v.get("along").and_then(kind) {
                     None | Some("aligned") => "distance_loci",
                     Some("horizontal") => "horizontal_distance",
@@ -985,6 +1018,7 @@ pub(super) fn constraints(design: &Value, sketches: &[Value]) -> Vec<Value> {
                 };
                 json!({"kind":axis, "first":locus("a")?, "second":locus("b")?,
                     "parameter":parameter()?})
+                }
             }
             "length" => json!({"kind": "distance", "entities": v.get("of")?, "parameter": parameter()?}),
             "radial" => json!({"kind": text(v, "measure")?, "entity": v.get("of")?, "parameter": parameter()?}),

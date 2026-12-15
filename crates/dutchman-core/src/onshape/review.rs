@@ -103,7 +103,6 @@ pub(super) fn decode(bytes: &[u8]) -> ResultModel {
             .find(|loss| loss.code.as_deref() == Some("onshape/in-tree-reader"));
         panic!("public Onshape decode failed: {error}; fallback marker: {fallback:?}");
     });
-    zz_dump(&model.ir, &report);
     ResultModel { model, report }
 }
 
@@ -982,28 +981,4 @@ fn opaque_json_attachments_are_not_admitted_as_studio_response_trees() {
     let result = decode(&bytes);
     assert_eq!(kind(&wire(&result), 1), "extrude");
     validate(result);
-}
-
-/// Temporary diagnostic print; removed before commit.
-pub(super) fn zz_dump(ir: &cadmpeg_ir::CadIr, report: &crate::Report) {
-    let w = crate::ir_wire::to_value(ir).unwrap();
-    let cut = |v: &Value| v.to_string().chars().take(900).collect::<String>();
-    for arena in [
-        "features",
-        "sketch_constraints",
-        "parameters",
-        "evaluations",
-    ] {
-        for row in w["design"][arena].as_array().into_iter().flatten() {
-            eprintln!("ZZ design.{arena} {}", cut(row));
-        }
-    }
-    for row in w["model"]["features"].as_array().into_iter().flatten() {
-        eprintln!("ZZ model.features {}", cut(&row["definition"]));
-    }
-    for loss in report.losses() {
-        if !loss.code.as_deref().is_some_and(|c| c.starts_with("step/")) {
-            eprintln!("ZZ loss {:?} {} {}", loss.code, loss.subject, loss.detail);
-        }
-    }
 }
