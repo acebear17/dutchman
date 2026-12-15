@@ -6,19 +6,46 @@ use std::collections::BTreeMap;
 
 const MISSING: &str = "this Derived insert is not supported yet: the design reader did not supply its referenced Part Studio as a design, so no companion can be written; the final geometry is kept. Export the referenced Part Studio as STEP and convert it separately";
 
+/// The most text all captured designs of one file may take together.
+const BUDGET: usize = 256 << 20;
+
 pub(super) fn references(
     ir: &CadIr,
     features: &BTreeMap<String, Value>,
 ) -> BTreeMap<String, Result<String, String>> {
+    let mut budget = BUDGET;
     features
         .iter()
         .filter_map(|(id, feature)| {
             let op = feature.pointer("/definition/operation")?;
             (id.starts_with("onshape:")
                 && op.pointer("/value/origin/kind").and_then(Value::as_str) == Some("linked"))
-            .then(|| (id.clone(), payload(ir, id, op)))
+            .then(|| (id.clone(), within(&mut budget, || payload(ir, id, op))))
         })
         .collect()
+}
+
+/// Charge a captured design to what is left of the budget; none is read once it is used up.
+fn within(
+    budget: &mut usize,
+    read: impl FnOnce() -> Result<String, String>,
+) -> Result<String, String> {
+    let over =
+        "the captured neutral designs exceed the 256 MiB reference limit; convert a smaller studio";
+    if *budget == 0 {
+        return Err(over.into());
+    }
+    let text = read()?;
+    match budget.checked_sub(text.len()) {
+        Some(left) => {
+            *budget = left;
+            Ok(text)
+        }
+        None => {
+            *budget = 0;
+            Err(over.into())
+        }
+    }
 }
 
 fn payload(ir: &CadIr, feature: &str, op: &Value) -> Result<String, String> {
@@ -128,15 +155,12 @@ fn payload(ir: &CadIr, feature: &str, op: &Value) -> Result<String, String> {
             };
         }
     }
-    let name = product
-        .get("name")
-        .and_then(Value::as_str)
+    let name = ["label", "title", "source_name"]
+        .iter()
+        .filter_map(|key| product.get(*key).and_then(Value::as_str))
+        .find(|name| !name.trim().is_empty())
         .unwrap_or("Referenced design");
-    let payload = json!({"schema":"dutchman.design-reference/1","ir":crate::ir_wire::to_value(&source).map_err(|e|e.to_string())?,"step":step,"name":name,"bodies":bodies}).to_string();
-    if payload.len() > 256 << 20 {
-        return Err("the captured neutral design exceeds the reference size limit".into());
-    }
-    Ok(payload)
+    Ok(json!({"schema":"dutchman.design-reference/1","ir":crate::ir_wire::to_value(&source).map_err(|e|e.to_string())?,"step":step,"name":name,"bodies":bodies}).to_string())
 }
 
 #[cfg(all(test, feature = "onshape"))]
@@ -219,6 +243,14 @@ mod tests {
         assert_eq!(first["ir"]["design"], second["ir"]["design"]);
         assert_eq!(first["step"], second["step"]);
         assert_ne!(first["bodies"][0]["id"], second["bodies"][0]["id"]);
+    }
+
+    #[test]
+    fn captured_designs_share_one_size_limit() {
+        let mut budget = 5;
+        assert_eq!(within(&mut budget, || Ok("abc".into())).unwrap(), "abc");
+        assert!(within(&mut budget, || Ok("abc".into())).is_err());
+        assert!(within(&mut budget, || Ok(String::new())).is_err());
     }
 
     #[test]
