@@ -650,7 +650,7 @@ impl Sketches<'_> {
             .collect::<Vec<_>>()))
     }
 
-    pub(super) fn boundaries(&self, sketch: &str) -> Vec<Value> {
+    fn boundaries(&self, sketch: &str) -> Vec<Value> {
         let mut boundaries = Vec::new();
         for region in self.regions.get(sketch).into_iter().flatten() {
             let Ok(region) = self.resolve_region(sketch, region) else {

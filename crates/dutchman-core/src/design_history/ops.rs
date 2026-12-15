@@ -1072,19 +1072,7 @@ fn revolve(
         Some(profile)
             if profile.pointer("/picks/kind").and_then(Value::as_str) != Some("unread") =>
         {
-            let (mut selected, dependencies) =
-                swept_profile(Some(profile), feature, plan, sketches)?;
-            if kind(&selected) == Some("sketch_profiles")
-                && selected
-                    .pointer("/value/sketch")
-                    .and_then(Value::as_str)
-                    .is_some_and(|sketch| sketches.boundaries(sketch).len() > 1)
-            {
-                let (sketch, _) = self::profile(Some(profile), feature, plan, sketches)?;
-                let selection = sketches.profile_selection(profile, sketch)?;
-                selected = sketches.selected(&selection, sketch);
-            }
-            (selected, dependencies)
+            swept_profile(Some(profile), feature, plan, sketches)?
         }
         _ => (json!({"kind":"unresolved"}), Vec::new()),
     };

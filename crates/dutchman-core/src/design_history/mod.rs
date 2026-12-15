@@ -1409,12 +1409,7 @@ impl Rows {
                 ),
             _ => label.to_owned(),
         };
-        let refused = if matches!(kind(operation), Some("fillet" | "chamfer")) {
-            operation.clone()
-        } else {
-            native_operation(&native)
-        };
-        self.native(&header, label, &refused, &reason, report);
+        self.native(&header, label, &native_operation(&native), &reason, report);
     }
 
     /// Writes a feature as an unmapped `native` row and says why.

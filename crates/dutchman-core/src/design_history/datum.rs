@@ -107,12 +107,7 @@ fn row(feature: &Value) -> Result<Datum, String> {
                     match name {
                         "points" => "its datum point is not resolved",
                         "axis" => "its datum axis is not resolved",
-                        _ => {
-                            return format!(
-                                "its datum plane is not resolved: {}",
-                                super::plane::unresolved_reason(construction)
-                            )
-                        }
+                        _ => super::plane::unresolved_reason(construction),
                     }
                     .to_owned()
                 })?,

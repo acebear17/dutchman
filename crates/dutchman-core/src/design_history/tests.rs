@@ -398,12 +398,13 @@ fn a_revolve_keeps_its_picked_region_with_a_later_feature() {
     project(&mut ir, &mut Report::default()).unwrap();
     let projected = rows(&ir);
     let profile = &operation(&projected[1])["value"]["construction"]["value"]["profile"];
-    assert_eq!(profile["kind"], "sketch_regions");
-    assert_eq!(
-        profile["value"]["regions"],
-        json!([{"kind":"loops","outer":0,"holes":[]}])
-    );
+    // A whole, hole-free loop is named by its index among the loops the features pick: the
+    // middle square is the first of them and the later feature's square the second.
+    assert_eq!(profile["kind"], "sketch_profiles");
+    assert_eq!(profile["value"]["profiles"], json!([0]));
     assert_eq!(operation(&projected[2])["kind"], "extrude");
+    let later = operation(&projected[2]).to_string();
+    assert!(later.contains("\"profiles\":[1]"), "{later}");
 }
 
 #[test]
@@ -1160,7 +1161,12 @@ fn a_datum_with_no_resolved_placement_declines_with_its_reason() {
         .iter()
         .find(|loss| loss.code.as_deref() == Some(CODE_FEATURE))
         .unwrap();
-    assert!(loss.detail.contains("not resolved"), "{}", loss.detail);
+    assert!(
+        loss.detail
+            .contains("its construction has no inputs or resolved value"),
+        "{}",
+        loss.detail
+    );
 }
 
 #[test]
@@ -2189,7 +2195,17 @@ fn independent_groups_keep_structural_nodes_beside_the_body_timeline() {
                 vec![feature_id(1), feature_id(2), feature_id(3)]
             );
         } else {
-            assert!(projected.is_none());
+            // Nothing states when the group's feature ran, so the history stops at the group and
+            // keeps the body timeline before it.
+            let (rows, _) = projected.unwrap();
+            let rows = rows["features"].as_array().unwrap();
+            assert!(rows.iter().any(|row| row["id"] == feature_id(1)
+                && operation(row)["value"]["projection_reason"].is_null()));
+            let refused = rows.iter().find(|row| row["id"] == feature_id(3)).unwrap();
+            let reason = operation(refused)["value"]["projection_reason"]
+                .as_str()
+                .unwrap();
+            assert!(reason.contains("unordered group"), "{reason}");
             assert_eq!(timeline.source, Source::Declined);
         }
     }
@@ -2612,7 +2628,9 @@ fn fillet_corner_styles_reach_edge_resolution_through_full_projection() {
         assert_eq!(written.features, 1);
         assert_eq!(written.unprojected, 1);
         let operation = &rows["features"][0]["definition"]["value"];
-        assert_eq!(operation["kind"], "fillet");
+        // A refused feature is a native row, the only kind whose reason the mappers repeat.
+        assert_eq!(operation["kind"], "native");
+        assert_eq!(operation["value"]["kind"], "fillet");
         assert_eq!(operation["value"]["projection_reason"], reason);
         let refusals: Vec<_> = report
             .losses()
