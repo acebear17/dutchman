@@ -1169,10 +1169,14 @@ fn lofts_solidcraft_would_build_differently_flatten_the_history() {
             "lofts that close to an unresolved point are not mapped yet",
         ),
         (
-            json!({"sections": [first_profile(),
-                {"kind": "point", "value": {"x": 5.0, "y": 5.0, "z": 10.0}},
-                {"kind": "sketch", "value": TOP}]}),
-            "lofts with an interior point section are not mapped yet",
+            // The design schema permits point sections only at the ends. A
+            // reader must retain this source-only form as a native operation,
+            // rather than silently moving its interior point to an endpoint.
+            json!({"kind":"native", "value":{"kind":"interior-point-loft",
+                "sections": [first_profile(),
+                    {"kind":"point", "value":{"x":5.0,"y":5.0,"z":10.0}},
+                    {"kind":"sketch", "value":TOP}]}}),
+            "the source states only its own kind (\"test:interior-point-loft\")",
         ),
         (
             json!({"sections": vec![first_profile(); 51]}),
@@ -10258,23 +10262,22 @@ fn a_stored_result_reports_an_external_profile_only_for_the_affected_feature() {
 
 #[test]
 fn an_ordinary_loft_refusal_keeps_its_reason_with_a_stored_result() {
-    let mut model = loft_history(10.0, |definition| {
+    let mut wire = loft_wire_with_history(10.0, |definition| {
         definition["guidance"] = json!({"kind": "guides", "value": [
             {"kind": "edges", "value": []}
         ]});
     });
-    let mut wire = dutchman_core::ir_wire::to_value(&model.ir).unwrap();
     let producer = wire["model"]["features"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|row| row["definition"]["value"]["kind"] == "loft")
+        .find(|row| row["id"] == "f3d:model:feature#2")
         .unwrap()["id"]
         .clone();
     let nests = based_cube_changed_later_fixture(true).1;
     wire["model"]["history_bodies"] = nests["model"]["history_bodies"].clone();
     wire["model"]["history_bodies"][0]["produced_by"] = producer;
-    model.ir = common::legacy::from_str(&wire.to_string()).unwrap();
+    let model = cube_model(&wire);
     let (_, report) = convert(
         &model,
         &SolidCraftWriter::new().verification(Verification::Off),
@@ -12663,13 +12666,18 @@ fn unsupported_plane_and_vertex_extrude_ends_name_the_blocker() {
     }
     for (z, change, reason) in [
         (-10.0, "wrong_side", "not along the selected extrude side"),
-        (10.0, "symmetric", "symmetric extrude to an object"),
+        (10.0, "symmetric", "ends both reach an object"),
         (10.0, "negative_end", "not along the selected extrude side"),
     ] {
         let model = plane_ended_extrude(z, false, |definition| {
             let side = definition["extent"]["side"].clone();
             if change == "symmetric" {
-                definition["extent"] = json!({"kind": "symmetric", "side": side});
+                // Symmetric design spans carry a distance only. State the two
+                // opposite object ends explicitly to retain the refusal proof.
+                let mut opposite = side.clone();
+                opposite["termination"]["plane"]["origin"]["z"] = json!(-z);
+                definition["extent"] = json!({"kind":"two_sided",
+                    "first":side, "second":opposite});
             } else if change == "negative_end" {
                 definition["extent"] = json!({"kind": "two_sided",
                     "first": {"termination": {"kind": "blind", "length": 2.0}}, "second": side});
@@ -12998,7 +13006,11 @@ fn analytic_terminal_bands_keep_exact_carriers_trims_and_target_gates() {
 /// The curved-end extrude of `curved_terminal_face` as a new body of its own, with the stored
 /// result the source keeps for it (a renamed copy of the cube), then a later independent block.
 fn curved_end_with_stored_result(op: &str, symmetric: bool) -> Model {
-    let mut model = curved_terminal_face();
+    cube_model(&curved_end_with_stored_result_wire(op, symmetric))
+}
+
+fn curved_end_with_stored_result_wire(op: &str, symmetric: bool) -> Value {
+    let model = curved_terminal_face();
     let mut wire = dutchman_core::ir_wire::to_value(&model.ir).unwrap();
     let features = wire["model"]["features"].as_array_mut().unwrap();
     let mut later = features[1].clone();
@@ -13007,7 +13019,8 @@ fn curved_end_with_stored_result(op: &str, symmetric: bool) -> Model {
     later["name"] = json!("Later block");
     later["outputs"] = json!([]);
     let ended = &mut features[2];
-    ended["outputs"] = json!(["synthetic:ring:body#1"]);
+    // Bind the retained result by the identity its captured topology actually holds.
+    ended["outputs"] = json!(["synthetic:nest:body#0"]);
     ended["definition"]["value"]["value"]["op"] = json!(op);
     if symmetric {
         ended["definition"]["value"]["value"]["extent"]["kind"] = json!("symmetric");
@@ -13016,8 +13029,7 @@ fn curved_end_with_stored_result(op: &str, symmetric: bool) -> Model {
     let nests = based_cube_changed_later_fixture(true).1;
     wire["model"]["history_bodies"] = nests["model"]["history_bodies"].clone();
     wire["model"]["history_bodies"][0]["produced_by"] = json!("f3d:model:feature#3");
-    model.ir = common::legacy::from_str(&wire.to_string()).unwrap();
-    model
+    wire
 }
 
 fn curved_end_import(report: &Report) -> Option<&dutchman_core::Loss> {
@@ -13081,8 +13093,7 @@ fn a_refused_curved_end_imports_its_stored_new_body_and_later_features_continue(
 fn historical_curved_end(op: &str, surface: Value) -> Model {
     const STATE: &str = "test:ring:feature-input#3";
     const FACE: &str = "test:ring:historical-face#ring";
-    let mut model = curved_end_with_stored_result(op, false);
-    let mut wire = dutchman_core::ir_wire::to_value(&model.ir).unwrap();
+    let mut wire = curved_end_with_stored_result_wire(op, false);
     wire["model"]["features"][2]["definition"]["value"]["value"]["extent"] = json!({
         "kind": "one_sided", "side": {"termination": {"kind": "to_face", "face": {
             "kind": "historical",
@@ -13091,8 +13102,7 @@ fn historical_curved_end(op: &str, surface: Value) -> Model {
         "input_of": "f3d:model:feature#3", "bodies": [], "faces": [FACE], "edges": [],
         "vertices": [], "edge_geometry": [], "face_owners": [], "body_writers": [],
         "face_geometry": [{"face": FACE, "surface": surface, "reversed": false}]}]);
-    model.ir = common::legacy::from_str(&wire.to_string()).unwrap();
-    model
+    cube_model(&wire)
 }
 
 fn torus_ring() -> Value {
@@ -13480,7 +13490,12 @@ fn extrude_ending_at_plane(z: f64, source: Option<&str>) -> Model {
         wire["model"]["feature_input_topologies"] = json!([{
             "id":"synthetic:plane-input:state#0", "input_of":"f3d:model:feature#3",
             "faces":["synthetic:cube:face#top"], "edges":[], "bodies":[],
-            "face_owners":[], "face_geometry":[], "edge_geometry":[],
+            "face_owners":[], "face_geometry":[{
+                "face":"synthetic:cube:face#top", "reversed":false,
+                "surface":{"kind":"plane", "origin":{"x":0.0,"y":5.0,"z":z},
+                    "normal":{"x":0.0,"y":0.0,"z":1.0},
+                    "u_axis":{"x":1.0,"y":0.0,"z":0.0}}
+            }], "edge_geometry":[],
             "body_writers":[], "vertices":[]
         }]);
     }
@@ -26628,8 +26643,7 @@ fn body_moves_keep_resolved_transforms_and_selected_bodies() {
 /// feature that selects it by its final id finds one body, not an ambiguous name.
 #[test]
 fn a_resolved_selection_of_a_captured_base_body_is_not_ambiguous() {
-    let mut model = based_cube_changed_later(true);
-    let mut wire = dutchman_core::ir_wire::to_value(&model.ir).unwrap();
+    let (mut model, mut wire) = based_cube_changed_later_fixture(true);
     let features = wire["model"]["features"].as_array_mut().unwrap();
     let last = features.len() - 1;
     features[last]["name"] = json!("Move");
@@ -30460,7 +30474,9 @@ fn sweep_targets_refuse_older_writers_and_unnamed_bodies() {
         .find(|f| f["name"] == "Scoped sweep")
         .unwrap();
     sweep["definition"]["operation"]["value"]["output"]["boolean"]["targets"]["picks"]["value"]
-        [0]["target"]["value"] = json!("synthetic:missing:body#0");
+        [0]["target"]["value"] = json!({"kind":"generated","value":{"feature":"synthetic:missing:feature#0","kind":"body","index":0}});
+    sweep["definition"]["operation"]["value"]["output"]["boolean"]["targets"]["picks"]["value"]
+        [0]["resolved"] = json!([{"kind":"body","value":"synthetic:missing:body#0"}]);
     let model = Model {
         ir: dutchman_core::ir_wire::from_value(source).unwrap(),
         ..model
