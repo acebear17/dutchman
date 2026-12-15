@@ -573,6 +573,9 @@ fn read_cached(
                 "sub-assemblies nest deeper than Dutchman's limit of {MAX_DEPTH}"
             )));
         }
+        if format == Format::FreeCadDocument {
+            freecad::keep_loose_bodies_as_a_part(&mut model)?;
+        }
         open.push(key);
         let resolved = if format == Format::FreeCadDocument {
             freecad::resolve(&model, input, report, decode, finder, open)

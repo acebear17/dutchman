@@ -60,9 +60,6 @@ pub(super) fn resolve(
     let folder = input_folder(input);
     let wire = products::occurrences(&model.ir.model).map_err(Error::Assembly)?;
     let rows = wire.as_array().map_or(&[][..], Vec::as_slice);
-    if joints.is_empty() && is_lone_body(rows, objects) {
-        return Ok(None);
-    }
     let mut external = ExternalParts::new();
     let mut selected_parts = BTreeMap::new();
     let mut files: BTreeMap<PathBuf, Result<Model, (Stage, String)>> = BTreeMap::new();
@@ -263,28 +260,78 @@ pub(super) fn resolve(
     Ok(assembly)
 }
 
-/// Whether the document places nothing but one PartDesign Body at its own origin: no
-/// container, link, array, or second Body. cadmpeg states every Body as an occurrence of the
-/// document, but a file holding a single one is a part; there is nothing to assemble. A Body
-/// with a stated pose away from the origin stays placed, because that pose is not in its shape.
-fn is_lone_body(rows: &[Value], objects: &[Value]) -> bool {
-    let [row] = rows else {
-        return false;
-    };
-    let is_body = row
-        .get("native_ref")
-        .and_then(Value::as_str)
-        .is_some_and(|id| {
-            objects.iter().any(|object| {
-                object.get("id").and_then(Value::as_str) == Some(id)
-                    && object.get("type_name").and_then(Value::as_str) == Some("PartDesign::Body")
-            })
-        });
-    is_body
-        && scope(row) == Some("local")
-        && row.pointer("/parent/kind").and_then(Value::as_str) == Some("root")
-        && row.get("link").is_none()
-        && transform(row).is_ok_and(|placed| placed == IDENTITY)
+/// Read a file that places nothing but loose PartDesign Bodies as a part.
+///
+/// cadmpeg states every Body as an occurrence, also one no container, link, or joint places,
+/// and moves the Body's own position from its geometry to that occurrence. Such a file holds
+/// no assembly, so each position goes back on its geometry and the occurrences are dropped.
+pub(super) fn keep_loose_bodies_as_a_part(model: &mut Model) -> Result<(), Error> {
+    if model.ir.model.occurrences.is_empty() {
+        return Ok(());
+    }
+    let native = serde_json::to_value(&model.ir.native)
+        .map_err(|err| Error::Decode(format!("cannot read the FreeCAD objects: {err}")))?;
+    let wire = products::occurrences(&model.ir.model).map_err(Error::Assembly)?;
+    let rows = |value: Option<&Value>| value.and_then(Value::as_array).cloned().unwrap_or_default();
+    if !rows(native.pointer("/fcstd/joints")).is_empty()
+        || !only_loose_bodies(&rows(Some(&wire)), &rows(native.pointer("/fcstd/objects")))
+    {
+        return Ok(());
+    }
+    let mut positions = BTreeMap::new();
+    for occurrence in &model.ir.model.occurrences {
+        // A position cadmpeg could not read is reported where the occurrence is resolved.
+        let Some(position) = occurrence.transform else {
+            return Ok(());
+        };
+        // Two positions for one Body are two placements of it.
+        if positions
+            .insert(occurrence.prototype.as_str().to_owned(), position)
+            .is_some()
+        {
+            return Ok(());
+        }
+    }
+    let mut body_positions = BTreeMap::new();
+    for definition in &model.ir.model.product_definitions {
+        if let Some(position) = positions.get(definition.id.as_str()) {
+            for body in &definition.bodies {
+                body_positions.insert(body.as_str().to_owned(), *position);
+            }
+        }
+    }
+    for body in &mut model.ir.geometry.bodies {
+        if let Some(position) = body_positions.get(body.id.as_str()) {
+            body.transform =
+                (*position != cadmpeg_ir::transform::Transform::default()).then_some(*position);
+        }
+    }
+    model.ir.model.occurrences.clear();
+    for definition in &mut model.ir.model.product_definitions {
+        definition.occurrences.clear();
+    }
+    Ok(())
+}
+
+/// Whether every placed row is a PartDesign Body at the top of the document, shown by itself.
+fn only_loose_bodies(rows: &[Value], objects: &[Value]) -> bool {
+    let bodies: BTreeSet<&str> = objects
+        .iter()
+        .filter(|object| {
+            object.get("type_name").and_then(Value::as_str) == Some("PartDesign::Body")
+        })
+        .filter_map(|object| object.get("id").and_then(Value::as_str))
+        .collect();
+    !rows.is_empty()
+        && rows.iter().all(|row| {
+            scope(row) == Some("local")
+                && row.pointer("/parent/kind").and_then(Value::as_str) == Some("root")
+                && row.get("link").is_none()
+                && row
+                    .get("native_ref")
+                    .and_then(Value::as_str)
+                    .is_some_and(|id| bodies.contains(id))
+        })
 }
 
 /// Select the linked definition, never the other objects in the same document. Definition
@@ -1322,7 +1369,7 @@ mod linked_bodies {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
-mod lone_body {
+mod loose_bodies {
     use serde_json::json;
 
     use super::*;
@@ -1350,16 +1397,19 @@ mod lone_body {
 
     #[test]
     fn a_file_with_one_body_is_a_part() {
-        assert!(is_lone_body(&[row("c#Body", "o#Body", root())], &objects()));
+        assert!(only_loose_bodies(
+            &[row("c#Body", "o#Body", root())],
+            &objects()
+        ));
     }
 
     #[test]
-    fn two_placed_bodies_are_an_assembly() {
+    fn several_loose_bodies_are_a_part() {
         let rows = [
             row("c#Body", "o#Body", root()),
             row("c#Body001", "o#Body001", root()),
         ];
-        assert!(!is_lone_body(&rows, &objects()));
+        assert!(only_loose_bodies(&rows, &objects()));
     }
 
     #[test]
@@ -1372,28 +1422,54 @@ mod lone_body {
                 json!({"kind": "occurrence", "occurrence": "c#Part"}),
             ),
         ];
-        assert!(!is_lone_body(&rows, &objects()));
+        assert!(!only_loose_bodies(&rows, &objects()));
     }
 
     #[test]
     fn a_link_to_a_body_is_an_assembly() {
         let mut link = row("c#Link", "o#Link", root());
         link["link"] = json!({"members": []});
-        assert!(!is_lone_body(&[link], &objects()));
+        assert!(!only_loose_bodies(&[link], &objects()));
         let mut body = row("c#Body", "o#Body", root());
         body["link"] = json!({"members": []});
-        assert!(!is_lone_body(&[body], &objects()));
+        assert!(!only_loose_bodies(&[body], &objects()));
     }
 
     #[test]
-    fn a_body_placed_away_from_the_origin_stays_placed() {
-        let mut body = row("c#Body", "o#Body", root());
-        body["transform"] = json!([[1, 0, 0, 5], [0, 1, 0, 0], [0, 0, 1, 0]]);
-        assert!(!is_lone_body(&[body], &objects()));
+    fn a_moved_loose_body_keeps_its_position_on_its_geometry() {
+        let mut model = crate::read(
+            Format::InventorPart,
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/synthetic_cube.ipt"),
+            &mut Report::default(),
+        )
+        .unwrap();
+        let body = model.ir.geometry.bodies[0].id.as_str().to_owned();
+        let mut wire = crate::ir_wire::to_value(&model.ir).unwrap();
+        wire["model"]["product_definitions"] = json!([
+            {"id": "test:assembly:product_definition#body", "kind": "object",
+             "source_name": "Body", "bodies": [body], "bom_properties": {}},
+        ]);
+        wire["model"]["occurrences"] = json!([
+            {"id": "test:assembly:occurrence#body", "name": "Body", "ordinal": 0,
+             "prototype": {"kind": "local",
+                           "definition": "test:assembly:product_definition#body"},
+             "parent": {"kind": "root"}, "native_ref": "test:model:object#Body",
+             "transform": [[1.0, 0.0, 0.0, 5.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]],
+             "scale": [1.0, 1.0, 1.0]},
+        ]);
+        wire["native"]["fcstd"] = json!({"objects": [
+            {"id": "test:model:object#Body", "type_name": "PartDesign::Body"},
+        ]});
+        model.ir = crate::test_products::read(&wire);
+        assert_eq!(model.ir.model.occurrences.len(), 1);
+        keep_loose_bodies_as_a_part(&mut model).unwrap();
+        assert!(model.ir.model.occurrences.is_empty());
+        let moved = serde_json::to_value(model.ir.geometry.bodies[0].transform).unwrap();
+        assert_eq!(moved[0][3].as_f64(), Some(5.0), "{moved}");
     }
 
     #[test]
     fn nothing_placed_is_not_a_lone_body() {
-        assert!(!is_lone_body(&[], &objects()));
+        assert!(!only_loose_bodies(&[], &objects()));
     }
 }
