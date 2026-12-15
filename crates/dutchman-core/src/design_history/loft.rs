@@ -110,7 +110,12 @@ impl Selections<'_> {
             .ok_or("a loft selection has no picks")?;
         match kind(picks) {
             Some("named") => {}
-            Some("unread") => return Err("a loft section or path has unread picks; its profile identity is not stated".into()),
+            Some("unread") => {
+                return Err(
+                    "a loft section or path has unread picks; its profile identity is not stated"
+                        .into(),
+                )
+            }
             Some("rule") => {
                 return Err("loft section or path selection rules are not supported yet".into())
             }

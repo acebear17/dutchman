@@ -104,12 +104,8 @@ fn named_native_regions_reuse_the_extrude_profile_proof() {
     let plan = Plan::new(&design).unwrap();
     let projected = Sketches::new(&design);
     let profile = |selection: &Value| {
-        let (sketch, _) = super::super::ops::profile(
-            Some(selection),
-            &feature_id(2),
-            &plan,
-            &projected,
-        )?;
+        let (sketch, _) =
+            super::super::ops::profile(Some(selection), &feature_id(2), &plan, &projected)?;
         let selection = projected.profile_selection(selection, sketch)?;
         Ok(projected.selected(&selection, sketch))
     };
@@ -139,19 +135,47 @@ fn named_native_regions_reuse_the_extrude_profile_proof() {
 #[test]
 fn unresolved_selection_kinds_have_distinct_stops() {
     let cases = [
-        (json!({"kind":"profile","at":{"kind":"current"},"picks":{"kind":"unread"}}), "not selected in its input state"),
-        (json!({"kind":"profile","at":{"kind":"input"}}), "has no picks"),
-        (json!({"kind":"profile","at":{"kind":"input"},"picks":{"kind":"unread"}}), "has unread picks"),
-        (json!({"kind":"profile","at":{"kind":"input"},"picks":{"kind":"rule","terms":[],"excluded":[]}}), "selection rules are not supported yet"),
-        (json!({"kind":"profile","at":{"kind":"input"},"picks":{"kind":"named","value":[]}}), "selection is empty"),
-        (json!({"kind":"profile","at":{"kind":"input"},"native":["synthetic"],"picks":{"kind":"named","value":[]}}), "native selection record"),
-        (json!({"kind":"profile","at":{"kind":"input"},"picks":{"kind":"named","value":[{"target":{"kind":"sketch","value":"a"}},{"target":{"kind":"sketch","value":"b"}}]}}), "several loft sketch picks"),
-        (json!({"kind":"profile","at":{"kind":"input"},"picks":{"kind":"named","value":[{"target":{"kind":"entity","value":{}}}]}}), "pick of kind entity"),
-        (json!({"kind":"profile","at":{"kind":"input"},"picks":{"kind":"named","value":[{"target":{"kind":"principal","value":{"entity":{"kind":"origin"}}}}]}}), "pick of kind principal"),
+        (
+            json!({"kind":"profile","at":{"kind":"current"},"picks":{"kind":"unread"}}),
+            "not selected in its input state",
+        ),
+        (
+            json!({"kind":"profile","at":{"kind":"input"}}),
+            "has no picks",
+        ),
+        (
+            json!({"kind":"profile","at":{"kind":"input"},"picks":{"kind":"unread"}}),
+            "has unread picks",
+        ),
+        (
+            json!({"kind":"profile","at":{"kind":"input"},"picks":{"kind":"rule","terms":[],"excluded":[]}}),
+            "selection rules are not supported yet",
+        ),
+        (
+            json!({"kind":"profile","at":{"kind":"input"},"picks":{"kind":"named","value":[]}}),
+            "selection is empty",
+        ),
+        (
+            json!({"kind":"profile","at":{"kind":"input"},"native":["synthetic"],"picks":{"kind":"named","value":[]}}),
+            "native selection record",
+        ),
+        (
+            json!({"kind":"profile","at":{"kind":"input"},"picks":{"kind":"named","value":[{"target":{"kind":"sketch","value":"a"}},{"target":{"kind":"sketch","value":"b"}}]}}),
+            "several loft sketch picks",
+        ),
+        (
+            json!({"kind":"profile","at":{"kind":"input"},"picks":{"kind":"named","value":[{"target":{"kind":"entity","value":{}}}]}}),
+            "pick of kind entity",
+        ),
+        (
+            json!({"kind":"profile","at":{"kind":"input"},"picks":{"kind":"named","value":[{"target":{"kind":"principal","value":{"entity":{"kind":"origin"}}}}]}}),
+            "pick of kind principal",
+        ),
     ];
     for (form, reason) in cases {
         let mut doc = document();
-        doc["design"]["features"][2]["definition"]["operation"]["value"]["sections"][0]["form"] = form;
+        doc["design"]["features"][2]["definition"]["operation"]["value"]["sections"][0]["form"] =
+            form;
         assert!(operand(&doc).unwrap_err().contains(reason), "{reason}");
     }
 }
@@ -159,16 +183,18 @@ fn unresolved_selection_kinds_have_distinct_stops() {
 #[test]
 fn ambiguous_regions_contexts_and_unproven_faces_still_stop() {
     let mut doc = document();
-    let form = &mut doc["design"]["features"][2]["definition"]["operation"]["value"]["sections"][0]["form"];
+    let form = &mut doc["design"]["features"][2]["definition"]["operation"]["value"]["sections"][0]
+        ["form"];
     *form = json!({"kind":"profile","at":{"kind":"input"},"picks":{"kind":"named","value":[
         {"target":{"kind":"sketch_region","value":{"sketch":"test:design:sketch#1","region":{"outer":[],"holes":[[]]}}}}]}});
     assert!(operand(&doc).unwrap_err().contains("regions with holes"));
-    doc["design"]["features"][2]["definition"]["operation"]["value"]["sections"][0]["form"] =
-        json!({"kind":"profile","at":{"kind":"input"},"picks":{"kind":"named","value":[
+    doc["design"]["features"][2]["definition"]["operation"]["value"]["sections"][0]["form"] = json!({"kind":"profile","at":{"kind":"input"},"picks":{"kind":"named","value":[
             {"target":{"kind":"sketch","value":"test:design:sketch#1"},"context":{}}]}});
     assert!(operand(&doc).unwrap_err().contains("selection contexts"));
-    doc["design"]["features"][2]["definition"]["operation"]["value"]["sections"][0]["form"] =
-        json!({"kind":"profile","at":{"kind":"input"},"picks":{"kind":"named","value":[
+    doc["design"]["features"][2]["definition"]["operation"]["value"]["sections"][0]["form"] = json!({"kind":"profile","at":{"kind":"input"},"picks":{"kind":"named","value":[
             {"target":{"kind":"entity","value":{}},"resolved":[{}]}]}});
-    assert_eq!(operand(&doc).unwrap_err(), "this document has no input topology");
+    assert_eq!(
+        operand(&doc).unwrap_err(),
+        "this document has no input topology"
+    );
 }
