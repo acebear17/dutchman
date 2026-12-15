@@ -2670,3 +2670,8 @@ feature omitted because its unique, complete, current stored states before and
 after are exactly equal and it has no consumers. Its detail is "the feature was
 left out because it makes no solid geometry; its complete stored states before
 and after are equal". The subject is the feature name.
+
+Sheet-metal source settings on walls, contour flanges, and edge flanges use the
+Info loss `design-history/native-options-unread`. Its detail counts unread keys
+on the feature and its rule without listing their values. The rebuilt geometry
+must match the original before the feature is kept live.

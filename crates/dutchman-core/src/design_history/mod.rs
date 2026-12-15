@@ -1307,6 +1307,10 @@ impl Rows {
                     .pointer("/value/unread_sheet_options")
                     .and_then(Value::as_bool)
                     == Some(true);
+                let unread_source_settings_count = definition
+                    .pointer("/value/unread_source_settings_count")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0);
                 set_operation(&mut row, definition);
                 if admits(&row) {
                     self.rolled_back += usize::from(header.rolled_back);
@@ -1327,7 +1331,8 @@ impl Rows {
                             );
                         }
                     } else if (matches!(label, "helical_sweep" | "loft") && options.is_some())
-                        || unread_sheet_options
+                        || (unread_sheet_options
+                            && (options.is_some() || unread_source_settings_count == 0))
                     {
                         let family = match label {
                             "helical_sweep" => "helix",
@@ -1338,6 +1343,14 @@ impl Rows {
                             .map(|options| options.keys().cloned().collect::<Vec<_>>().join(", "))
                             .unwrap_or_else(|| "sheet-metal rule options".to_owned());
                         report.push_coded(Severity::Info, &header.name, "design-history/native-options-unread", format!("{family} options were not read: {keys}; rebuilt geometry must match the original"));
+                    }
+                    if unread_source_settings_count > 0 {
+                        report.push_coded(
+                            Severity::Info,
+                            &header.name,
+                            "design-history/native-options-unread",
+                            format!("sheet-metal source settings were not read: {unread_source_settings_count} keys; rebuilt geometry must match the original"),
+                        );
                     }
                     self.features.push(row);
                     return;
