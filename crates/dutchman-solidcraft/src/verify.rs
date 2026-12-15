@@ -6274,3 +6274,122 @@ pub fn cached_solidcraft_version(_: &Verification) -> Option<String> {
 fn reg_query(_: &str, _: &str, _: &str) -> Option<String> {
     None
 }
+
+/// An estimated outside-cut rectangle is sufficient only when it encloses every
+/// measured input box, with the same positional clearance as profile proofs.
+pub(crate) fn outside_contained(
+    bounds: &Value,
+    targets: Option<&Value>,
+    bodies: Option<&[Placed]>,
+    names: Option<&[String]>,
+) -> Result<(), String> {
+    let refused = "the cut's region could not be shown to cover the whole body";
+    let bodies = bodies.filter(|bodies| !bodies.is_empty()).ok_or(refused)?;
+    if let Some(targets) = targets {
+        let targets = targets.as_array().ok_or(refused)?;
+        let names = names
+            .filter(|names| names.len() == bodies.len())
+            .ok_or(refused)?;
+        if names.iter().any(|name| {
+            !targets
+                .iter()
+                .any(|target| target.as_str() == Some(name.as_str()))
+        }) {
+            return Err(refused.to_owned());
+        }
+    }
+    let vector = |key: &str| -> Result<[f64; 3], String> {
+        serde_json::from_value(bounds.get(key).cloned().ok_or(refused)?)
+            .map_err(|_| refused.to_owned())
+    };
+    let origin = vector("origin")?;
+    let x = vector("x")?;
+    let y = vector("y")?;
+    let low: [f64; 2] = serde_json::from_value(bounds.get("low").cloned().ok_or(refused)?)
+        .map_err(|_| refused.to_owned())?;
+    let high: [f64; 2] = serde_json::from_value(bounds.get("high").cloned().ok_or(refused)?)
+        .map_err(|_| refused.to_owned())?;
+    for body in bodies {
+        let center = body
+            .center
+            .ok_or("a replayed input body has no measured center")?;
+        let lengths = body
+            .lengths
+            .ok_or("a replayed input body has no measured box")?;
+        if lengths.iter().any(|v| !v.is_finite() || *v < 0.0) {
+            return Err(refused.to_owned());
+        }
+        for sx in [-0.5, 0.5] {
+            for sy in [-0.5, 0.5] {
+                for sz in [-0.5, 0.5] {
+                    let delta: Vec<f64> = center
+                        .iter()
+                        .zip(lengths)
+                        .zip([sx, sy, sz])
+                        .zip(origin)
+                        .map(|(((c, length), sign), o)| c + sign * length - o)
+                        .collect();
+                    for ((axis, lo), hi) in [x, y].iter().zip(low).zip(high) {
+                        let projected: f64 = delta.iter().zip(axis).map(|(d, a)| d * a).sum();
+                        let margin = crate::tolerances::FACE_POSITION_MM;
+                        if !projected.is_finite()
+                            || !lo.is_finite()
+                            || !hi.is_finite()
+                            || projected <= lo
+                            || projected >= hi
+                            || projected - lo < margin
+                            || hi - projected < margin
+                        {
+                            return Err(refused.to_owned());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod outside_containment_tests {
+    use super::*;
+
+    #[test]
+    fn every_corner_and_every_body_must_be_measured_and_contained() {
+        let bounds = serde_json::json!({"origin": [0,0,0], "x": [1,0,0],
+            "y": [0,1,0], "low": [-5,-5], "high": [5,5]});
+        let body = Placed {
+            center: Some([0.0; 3]),
+            lengths: Some([2.0; 3]),
+            size: None,
+            volume: None,
+            faces: None,
+        };
+        assert!(outside_contained(&bounds, None, Some(&[body]), None).is_ok());
+        let stored = [StoredBody {
+            center: [0.0; 3],
+            lengths: Some([3.0; 3]),
+            exact: true,
+            volume: None,
+            faces: None,
+        }];
+        assert!(outside_bodies_match(&stored, Some(&[body])).is_err());
+        let outside = Placed {
+            center: Some([4.5, 0.0, 0.0]),
+            ..body
+        };
+        assert!(outside_contained(&bounds, None, Some(&[outside]), None).is_err());
+        let unmeasured = Placed {
+            lengths: None,
+            ..body
+        };
+        assert!(outside_contained(&bounds, None, Some(&[body, unmeasured]), None).is_err());
+        assert!(outside_contained(
+            &bounds,
+            Some(&serde_json::json!(["First"])),
+            Some(&[body, body]),
+            Some(&["First".to_owned(), "Second".to_owned()])
+        )
+        .is_err());
+    }
+}

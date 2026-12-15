@@ -318,13 +318,17 @@ Outside cuts use a padded enclosing rectangle with the profile loops as holes.
 Known selected region loops can also define the island. Complete recorded input
 bounds take precedence over a generous envelope of stored geometry, mapped sketches
 and stated sweep lengths. That fallback adds ten envelope diagonals of clearance
-and stays editable only after its result matches a recorded checkpoint or final solid.
+and stays editable after its result matches a recorded checkpoint or final solid.
+Without a recorded result, an inconclusive final comparison can instead be proved by
+replaying the input: every measured body's box must lie strictly inside the rectangle
+in the sketch frame, with at least the profile positional tolerance of clearance.
+This proof requires all input bodies to be targets and a clean replay through the cut.
+A differing recorded result still refuses the cut. All replays share the check budget.
 Unresolved profiles, missing bounds, and results not proved receive separate reasons;
 Dutchman keeps the original geometry. The result-proof message keeps its opening text,
 then names the failed check: verification unavailable, no recorded result body at that
 step, an unmeasured replayed body, or the specific replay or final-solid comparison
-failure (such as body count, position, bounds, volume, or area). These reasons do not
-relax the proof or change which cuts convert. The cut stays directional, preserving material
+failure (such as body count, position, bounds, volume, or area). These reasons explain which proof failed. The cut stays directional, preserving material
 behind its starting plane. Directed hole placements can start from an
 earlier resolved datum plane; an entry face selection takes precedence. Datum
 starts with unresolved planes or sketch-only placements are not supported yet.

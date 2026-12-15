@@ -259,6 +259,7 @@ pub(crate) fn history_design(
         history.face_looks.clear();
     }
     let mut features = history.features.clone();
+    strip_internal_keys(&mut features);
     if hidden {
         // The visible Import is the part; the hidden copy builds no second body.
         crate::history::suppress_bodies(&mut features);
@@ -1101,5 +1102,33 @@ mod history_tests {
         assert_eq!(features.len(), 3);
         assert!(features.iter().all(|f| f["type"] != "remove"));
         assert_eq!(features[2]["name"], "Rest of the design");
+    }
+}
+
+/// Pending proof metadata belongs to the writer, including in evaluation-only designs.
+fn strip_internal_keys(features: &mut [Value]) {
+    fn strip(value: &mut Value) {
+        match value {
+            Value::Object(fields) => {
+                fields.retain(|key, _| !key.starts_with('_'));
+                for child in fields.values_mut() {
+                    strip(child);
+                }
+            }
+            Value::Array(rows) => rows.iter_mut().for_each(strip),
+            _ => {}
+        }
+    }
+    features.iter_mut().for_each(strip);
+}
+
+#[cfg(test)]
+mod internal_key_tests {
+    #[test]
+    fn checked_features_have_no_internal_keys() {
+        let mut features = vec![serde_json::json!({"_outside_bounds": {},
+            "nested": [{"_shape_result": true, "id": 1}]})];
+        super::strip_internal_keys(&mut features);
+        assert_eq!(features, vec![serde_json::json!({"nested": [{"id": 1}]})]);
     }
 }

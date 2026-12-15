@@ -115,6 +115,7 @@ pub(crate) fn map(
         .ok_or("its sketch is not an earlier mapped sketch")?;
     let mut sketch_feature = profile_sketch.unwrap_or(sketch.feature);
     let mut outside_proof = false;
+    let mut outside_bounds = None;
     if definition.get("outside").is_some_and(|value| {
         !value.is_null()
             && value != &json!(false)
@@ -141,6 +142,12 @@ pub(crate) fn map(
         let (region, proof) = outside_region(feature, &sketch_id, &profiles, ctx)?;
         sketch_feature = region;
         outside_proof = proof;
+        outside_bounds = ctx
+            .extra
+            .iter_mut()
+            .find(|row| row.get("id").and_then(Value::as_u64) == Some(region))
+            .and_then(Value::as_object_mut)
+            .and_then(|fields| fields.remove("_outside_bounds"));
         profiles = json!({"type":"all"});
     }
     let forward = forward(definition.get("direction"), sketch.normal)?;
@@ -550,8 +557,18 @@ pub(crate) fn map(
         }
     }
     if outside_proof {
+        let targets = definition
+            .get("targets")
+            .map(|selection| super::modify::body_names(feature, selection, ctx))
+            .transpose()?;
         if let Some(fields) = out.as_object_mut() {
             fields.insert(OUTSIDE_RESULT.to_owned(), Value::Bool(true));
+            if let Some(targets) = targets {
+                fields.insert("_outside_targets".to_owned(), json!(targets));
+            }
+            if let Some(bounds) = outside_bounds {
+                fields.insert("_outside_bounds".to_owned(), bounds);
+            }
             fields.insert(SHAPE_RESULT.to_owned(), Value::Bool(true));
         }
         ctx.blends.push(super::blend::Pending {
@@ -1638,12 +1655,22 @@ fn enclose_outside(
         return Err(refused.to_owned());
     }
     let id = ctx.id();
-    let (copy, _) = super::sketch::synthesized(
+    let (mut copy, _) = super::sketch::synthesized(
         id,
         "Outside cut region",
         (sketch.origin, sketch.x_dir, sketch.y_dir),
         &entities,
     )?;
+    if let Some(fields) = copy.as_object_mut() {
+        fields.insert(
+            "_outside_bounds".to_owned(),
+            json!({
+                "origin": sketch.origin, "x": sketch.x_dir, "y": sketch.y_dir,
+                "low": [low_u - pad, low_v - pad],
+                "high": [high_u + pad, high_v + pad],
+            }),
+        );
+    }
     ctx.extra.push(copy);
     Ok(id)
 }

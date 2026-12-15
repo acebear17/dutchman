@@ -3377,6 +3377,10 @@ pub(crate) fn prove_blends(
                 }
             }
         }
+        if let Some(fields) = history.features.get_mut(at).and_then(Value::as_object_mut) {
+            fields.remove("_outside_bounds");
+            fields.remove("_outside_targets");
+        }
         let result_proof = history
             .features
             .get_mut(at)

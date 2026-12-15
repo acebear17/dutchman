@@ -788,7 +788,7 @@ impl SolidCraftWriter {
         step: &str,
         progress: Option<&dutchman_core::Progress<'_>>,
     ) -> Result<(), Error> {
-        let mut remaining = self.timeout;
+        let remaining = std::cell::Cell::new(self.timeout);
         let mut failure = None;
         let mut circles = false;
         history::prove_blends(
@@ -821,90 +821,184 @@ impl SolidCraftWriter {
                     p.step(
                         dutchman_core::StepKind::CheckingBlends,
                         Some(&model.name),
-                        Some(remaining),
+                        Some(remaining.get()),
                         Some(dutchman_core::progress_words::blend_limit()),
                     )
                 });
                 let started = dutchman_core::time::Instant::now();
-                let replayed =
-                    verify::replay_edges(cli.as_ref(), remaining, &design, after, faces, circles);
-                remaining = remaining.saturating_sub(started.elapsed());
+                let replayed = verify::replay_edges(
+                    cli.as_ref(),
+                    remaining.get(),
+                    &design,
+                    after,
+                    faces,
+                    circles,
+                );
+                remaining.set(remaining.get().saturating_sub(started.elapsed()));
                 replayed
             },
             |history, budget| {
-                self.bounded_profile_check(model, history, step, None, true, budget, progress)
+                let started = dutchman_core::time::Instant::now();
+                let fit = self.bounded_profile_check(
+                    model,
+                    history,
+                    step,
+                    None,
+                    true,
+                    budget.min(remaining.get()),
+                    progress,
+                );
+                remaining.set(remaining.get().saturating_sub(started.elapsed()));
+                fit
             },
             |history, id, final_state, outside| {
-                use history::infer::{Fit, Measure};
-                let cli = self
-                    .selected_evaluator(&self.verification)
-                    .map_err(|_| "result verification is unavailable".to_owned())?;
-                let prefix = through_last(history, &[id]);
-                let prefix = prefix.as_ref().unwrap_or(history);
-                if !final_state && !history.stored_bodies.contains_key(&id) {
-                    return Err("no recorded result body at this step".to_owned());
-                }
-                let design = self
-                    .history_design(model, prefix, step, Live::History, false)
-                    .map_err(|_| "the result could not be prepared for verification".to_owned())?;
-                if final_state {
-                    let _measuring = progress.map(|p| p.measuring());
-                    return match self
-                        .check_measurements(model, prefix, step, &design, progress, false)
-                    {
-                        Ok(verify::Outcome::Matches) => Ok(Fit::Matches(Measure {
-                            against: dutchman_core::InferredAgainst::OriginalShape,
-                            deviation: None,
-                        })),
-                        Ok(verify::Outcome::Differs(why)) => Ok(Fit::Differs(why)),
-                        Ok(verify::Outcome::Unverified(why)) => Err(why),
-                        Err(_) => {
-                            Err("the final solid could not be prepared for comparison".to_owned())
-                        }
-                    };
-                }
-                let stored = history
-                    .stored_bodies
-                    .get(&id)
-                    .ok_or("no recorded result body at this step")?;
-                let (outcome, bodies) = verify::replay(cli.as_ref(), self.timeout, &design);
-                match outcome {
-                    verify::Outcome::Matches => {}
-                    verify::Outcome::Differs(why) | verify::Outcome::Unverified(why) => {
-                        return Err(why);
-                    }
-                }
-                if outside {
-                    verify::outside_bodies_match(stored, bodies.as_deref())?;
-                    return Ok(Fit::Matches(Measure {
-                        against: dutchman_core::InferredAgainst::StoredBodies,
-                        deviation: None,
-                    }));
-                }
-                if verify::bodies_match(Some(stored), bodies.as_deref()) {
-                    Ok(Fit::Matches(Measure {
-                        against: dutchman_core::InferredAgainst::StoredBodies,
-                        deviation: None,
-                    }))
-                } else {
-                    Err(
-                        verify::bodies_differ(Some(stored), bodies.as_deref()).unwrap_or_else(
-                            || {
-                                if stored.is_empty() {
-                                    "no recorded result body at this step".to_owned()
-                                } else if let Some(bodies) = &bodies {
-                                    if bodies.iter().any(|body| body.center.is_none()) {
-                                        "a replayed result body has no measured center".to_owned()
-                                    } else {
-                                        "a replayed result body has no measured size".to_owned()
+                let started = dutchman_core::time::Instant::now();
+                let budget = remaining.get();
+                let answer =
+                    (|| {
+                        use history::infer::{Fit, Measure};
+                        let cli = self
+                            .selected_evaluator(&self.verification)
+                            .map_err(|_| "result verification is unavailable".to_owned())?;
+                        let prefix = through_last(history, &[id]);
+                        let prefix = prefix.as_ref().unwrap_or(history);
+                        let cli = evaluator::Budgeted::new(cli, budget);
+                        let mut bounded = self.clone();
+                        bounded.evaluator = Some(std::sync::Arc::new(cli));
+                        let cli = bounded
+                            .selected_evaluator(&self.verification)
+                            .map_err(|why| why.to_string())?;
+                        if outside && !history.stored_bodies.contains_key(&id) {
+                            if final_state {
+                                let design = bounded
+                                    .history_design(model, prefix, step, Live::History, false)
+                                    .map_err(|why| why.to_string())?;
+                                match bounded.check_measurements(
+                                    model, prefix, step, &design, progress, false,
+                                ) {
+                                    Ok(verify::Outcome::Matches) => {
+                                        return Ok(Fit::Matches(Measure {
+                                            against: dutchman_core::InferredAgainst::OriginalShape,
+                                            deviation: None,
+                                        }))
                                     }
-                                } else {
-                                    "no replayed result bodies are available".to_owned()
+                                    Ok(verify::Outcome::Differs(why)) => {
+                                        return Ok(Fit::Differs(why))
+                                    }
+                                    _ => {}
                                 }
-                            },
-                        ),
-                    )
-                }
+                            }
+                            let at = prefix
+                                .features
+                                .iter()
+                                .position(|f| f.get("id").and_then(Value::as_u64) == Some(id))
+                                .ok_or("the outside cut is missing")?;
+                            let cut = prefix
+                                .features
+                                .get(at)
+                                .ok_or("the outside cut is missing")?;
+                            let bounds = cut
+                                .get("_outside_bounds")
+                                .ok_or("the outside cut has no enclosure bounds")?;
+                            let mut before = prefix.clone();
+                            before.features.truncate(at);
+                            let design = bounded
+                                .history_design(model, &before, step, Live::History, false)
+                                .map_err(|why| why.to_string())?;
+                            let (outcome, bodies, names) =
+                                verify::replay_named(cli.as_ref(), budget, &design);
+                            if let verify::Outcome::Differs(why)
+                            | verify::Outcome::Unverified(why) = outcome
+                            {
+                                return Err(why);
+                            }
+                            verify::outside_contained(
+                                bounds,
+                                cut.get("_outside_targets").or_else(|| cut.get("targets")),
+                                bodies.as_deref(),
+                                names.as_deref(),
+                            )?;
+                            let design = bounded
+                                .history_design(model, prefix, step, Live::History, false)
+                                .map_err(|why| why.to_string())?;
+                            let (outcome, _) = verify::replay(cli.as_ref(), budget, &design);
+                            return match outcome {
+                                verify::Outcome::Matches => Ok(Fit::Matches(Measure {
+                                    against: dutchman_core::InferredAgainst::StoredBodies,
+                                    deviation: None,
+                                })),
+                                verify::Outcome::Differs(why)
+                                | verify::Outcome::Unverified(why) => Err(why),
+                            };
+                        }
+                        if !final_state && !history.stored_bodies.contains_key(&id) {
+                            return Err("no recorded result body at this step".to_owned());
+                        }
+                        let design = self
+                            .history_design(model, prefix, step, Live::History, false)
+                            .map_err(|_| {
+                                "the result could not be prepared for verification".to_owned()
+                            })?;
+                        if final_state && !outside {
+                            let _measuring = progress.map(|p| p.measuring());
+                            return match bounded
+                                .check_measurements(model, prefix, step, &design, progress, false)
+                            {
+                                Ok(verify::Outcome::Matches) => Ok(Fit::Matches(Measure {
+                                    against: dutchman_core::InferredAgainst::OriginalShape,
+                                    deviation: None,
+                                })),
+                                Ok(verify::Outcome::Differs(why)) => Ok(Fit::Differs(why)),
+                                Ok(verify::Outcome::Unverified(why)) => Err(why),
+                                Err(_) => {
+                                    Err("the final solid could not be prepared for comparison"
+                                        .to_owned())
+                                }
+                            };
+                        }
+                        let stored = history
+                            .stored_bodies
+                            .get(&id)
+                            .ok_or("no recorded result body at this step")?;
+                        let (outcome, bodies) = verify::replay(cli.as_ref(), budget, &design);
+                        match outcome {
+                            verify::Outcome::Matches => {}
+                            verify::Outcome::Differs(why) | verify::Outcome::Unverified(why) => {
+                                return Err(why);
+                            }
+                        }
+                        if outside {
+                            verify::outside_bodies_match(stored, bodies.as_deref())?;
+                            return Ok(Fit::Matches(Measure {
+                                against: dutchman_core::InferredAgainst::StoredBodies,
+                                deviation: None,
+                            }));
+                        }
+                        if verify::bodies_match(Some(stored), bodies.as_deref()) {
+                            Ok(Fit::Matches(Measure {
+                                against: dutchman_core::InferredAgainst::StoredBodies,
+                                deviation: None,
+                            }))
+                        } else {
+                            Err(verify::bodies_differ(Some(stored), bodies.as_deref())
+                                .unwrap_or_else(|| {
+                                    if stored.is_empty() {
+                                        "no recorded result body at this step".to_owned()
+                                    } else if let Some(bodies) = &bodies {
+                                        if bodies.iter().any(|body| body.center.is_none()) {
+                                            "a replayed result body has no measured center"
+                                                .to_owned()
+                                        } else {
+                                            "a replayed result body has no measured size".to_owned()
+                                        }
+                                    } else {
+                                        "no replayed result bodies are available".to_owned()
+                                    }
+                                }))
+                        }
+                    })();
+                remaining.set(remaining.get().saturating_sub(started.elapsed()));
+                answer
             },
         );
         match failure {
