@@ -465,7 +465,11 @@ pub(super) fn all_input_bodies(targets: &Value, feature: &str, plan: &Plan) -> R
 /// An unread join is unambiguous only before any possible body-producing feature.
 /// Unknown earlier operations count as possible bodies; never infer emptiness from
 /// a failed projection or from missing topology caches.
-fn extrude_op(output: &Value, feature: &str, plan: &Plan) -> Result<&'static str, String> {
+pub(super) fn extrude_op(
+    output: &Value,
+    feature: &str,
+    plan: &Plan,
+) -> Result<&'static str, String> {
     let Some(boolean) = output.get("boolean") else {
         return required_op(output);
     };

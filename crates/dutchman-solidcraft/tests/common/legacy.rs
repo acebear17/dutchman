@@ -963,7 +963,7 @@ fn operation(op: &Value) -> Value {
         "datum_principal_plane" => Some(principal(value["plane"].as_str().unwrap_or("top"))),
         "extrude" => extrude(value),
         "revolve" => revolve(value),
-        "sphere" | "torus" | "block" | "primitive" => primitives::operation(kind, value),
+        "sphere" | "torus" | "block" | "primitive" | "coil" => primitives::operation(kind, value),
         "stored_geometry" | "insert_bodies" => {
             let origin = if kind == "stored_geometry" { "imported" } else { "base" };
             Some(json!({"kind":"stored","value":{"bodies":[],"tessellations":[],"origin":{"kind":origin},"native_options":{},"source_settings":{}}}))

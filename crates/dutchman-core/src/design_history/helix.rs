@@ -10,6 +10,10 @@ pub(super) fn project(
     _sketches: &Sketches<'_>,
     binder: &Binder<'_>,
 ) -> Result<(Value, Vec<String>), String> {
+    // A coil is a helical sweep of a section the source states by size.
+    if operation.get("section").and_then(kind) == Some("generated") {
+        return super::coil::project(operation, feature, plan, binder);
+    }
     let sketches_rows: Vec<Value> = super::json::rows(&plan.design, "sketches")
         .chain(super::json::rows(&plan.design, "spatial_sketches"))
         .cloned()
@@ -73,27 +77,7 @@ fn normalize(
     binder: &Binder<'_>,
     resolved: Option<&str>,
 ) -> Result<Value, String> {
-    // Validate the public normalized contract, including all unknown fields, before
-    // reading its resolved values. Bounded before serde traverses constructions.
-    let _: cadmpeg_ir::design::ops::swept::HelicalSweep = serde_json::from_value(operation.clone())
-        .map_err(|e| format!("the helical construction is not completely readable: {e}"))?;
-    // The source's option map is not read: the rebuilt coil is checked against the
-    // source geometry afterwards, and a rebuild that differs is not kept. Only an object
-    // map is accepted; the source settings still have to be empty.
-    if operation
-        .get("native_options")
-        .and_then(Value::as_object)
-        .is_none()
-    {
-        return Err("helix native_options are not supported yet".into());
-    }
-    if operation
-        .get("source_settings")
-        .and_then(Value::as_object)
-        .is_none_or(|m| !m.is_empty())
-    {
-        return Err("helix source_settings are not supported yet".into());
-    }
+    readable(operation)?;
     let section = operation
         .get("section")
         .ok_or("its helix section is unresolved")?;
@@ -243,6 +227,32 @@ fn normalize(
         "travel":{"kind":"axial","height":height},"turns":turns,"cone_angle":0.0,
         "left_handed":hand == "left","reversed":false}}),
     )
+}
+
+/// Refuses a helical sweep that is not completely readable, or whose settings are not empty.
+pub(super) fn readable(operation: &Value) -> Result<(), String> {
+    // Validate the public normalized contract, including all unknown fields, before
+    // reading its resolved values. Bounded before serde traverses constructions.
+    let _: cadmpeg_ir::design::ops::swept::HelicalSweep = serde_json::from_value(operation.clone())
+        .map_err(|e| format!("the helical construction is not completely readable: {e}"))?;
+    // The source's option map is not read: the rebuilt coil is checked against the
+    // source geometry afterwards, and a rebuild that differs is not kept. Only an object
+    // map is accepted; the source settings still have to be empty.
+    if operation
+        .get("native_options")
+        .and_then(Value::as_object)
+        .is_none()
+    {
+        return Err("helix native_options are not supported yet".into());
+    }
+    if operation
+        .get("source_settings")
+        .and_then(Value::as_object)
+        .is_none_or(|m| !m.is_empty())
+    {
+        return Err("helix source_settings are not supported yet".into());
+    }
+    Ok(())
 }
 
 #[cfg(test)]

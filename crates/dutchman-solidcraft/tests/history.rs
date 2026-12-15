@@ -9086,11 +9086,22 @@ fn solidcraft_mirrors_the_features_across_the_plane() {
 
 /// The example cube's model with a history of one primitive feature, `definition`.
 fn primitive_history(definition: Value) -> Model {
+    primitive_history_reading(definition, &[])
+}
+
+/// `primitive_history`, with the stored bodies the feature reads at its input.
+fn primitive_history_reading(definition: Value, input_bodies: &[&str]) -> Model {
     let base = cube_with_history(10.0, first_profile(), None);
     let mut wire = dutchman_core::ir_wire::to_value(&base.ir).unwrap();
     let model = &mut wire["model"];
     model["features"] = json!([{"id": "f3d:model:feature#2", "ordinal": 0, "name": "Ball", "suppressed": false, "outputs": ["synthetic:cube:body#0"], "definition": {"kind": "operation", "value": definition}, "dependencies": [], "source_properties": {}, "source_content": []}]);
     model["parameters"] = json!([]);
+    if !input_bodies.is_empty() {
+        model["feature_input_topologies"] = json!([{"id": "synthetic:primitive-input:state#0",
+            "input_of": "f3d:model:feature#2", "bodies": input_bodies, "faces": [], "edges": [],
+            "vertices": [], "edge_geometry": [], "face_owners": [], "face_geometry": [],
+            "body_writers": []}]);
+    }
     Model {
         ir: common::legacy::from_str(&wire.to_string()).unwrap(),
         ..base
@@ -9376,7 +9387,9 @@ fn coils_become_solidcraft_coils() {
     other["value"]["construction"]["section"] = json!({"kind": "square", "size": 1.5});
     other["value"]["construction"]["section_placement"] = json!("inside");
     other["value"]["result"] = json!({"kind": "boolean", "operation": "join", "targets": {"kind": "bodies", "value": ["synthetic:cube:body#0"]}});
-    let (document, _) = convert(&primitive_history(other), &writer);
+    // The design names the join's target bodies; they must be every body of its input.
+    let other = primitive_history_reading(other, &["synthetic:cube:body#0"]);
+    let (document, _) = convert(&other, &writer);
     let spring = &document["features"][0];
     assert_eq!(spring["clockwise"], true);
     assert_eq!(spring["start_angle"], "90 deg");
@@ -9464,7 +9477,9 @@ fn coils_solidcraft_cannot_build_flatten_the_history() {
                 &["construction", "extent"],
                 json!({"kind": "height_pitch", "height": 8.0, "pitch": -4.0}),
             ),
-            "its extent is malformed",
+            // The design states positive lengths, so lengths that advance opposite ways
+            // are left unstated rather than stated with their signs.
+            "its height is not stated",
         ),
         (
             with(
