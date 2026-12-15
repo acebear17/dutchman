@@ -453,6 +453,11 @@ fn project_design(ir: &CadIr, design: &Value, report: &mut Report) -> Option<(Va
     }
     let sketches = sketch::Sketches::new(&design);
     let binder = parameters::Binder::new(&design);
+    // Both lists are read once, so the check below stays linear in the feature count.
+    let referenced = referenced_by_others(&plan.features);
+    let sketch_owners: BTreeSet<&str> = json::rows(&plan.design, "sketches")
+        .filter_map(|sketch| text(sketch, "owner"))
+        .collect();
     for id in &plan.order.members {
         let geometry_free = plan.features.get(id).is_some_and(|feature| {
             feature
@@ -480,14 +485,8 @@ fn project_design(ir: &CadIr, design: &Value, report: &mut Report) -> Option<(Va
                 && unsupported_envelope(feature).is_none()
                 && !plan.order.refusals.contains_key(id)
                 && plan.owned.get(id).is_none_or(Vec::is_empty)
-                && !plan.features.iter().any(|(other, record)| {
-                    other != id
-                        && ["definition", "placement", "driven_by"].iter().any(|key| {
-                            contains_reference(record.get(key).unwrap_or(&Value::Null), id)
-                        })
-                })
-                && !json::rows(&plan.design, "sketches")
-                    .any(|sketch| text(sketch, "owner") == Some(id.as_str()))
+                && !referenced.contains(id.as_str())
+                && !sketch_owners.contains(id.as_str())
                 && outputs_index.unchanged(id)
         });
         if geometry_free {
@@ -1603,6 +1602,42 @@ fn contains_reference(value: &Value, id: &str) -> bool {
         Value::Object(values) => values.values().any(|value| contains_reference(value, id)),
         _ => false,
     }
+}
+
+/// The features that another feature's definition, placement, or driver names.
+fn referenced_by_others(features: &BTreeMap<String, Value>) -> BTreeSet<&str> {
+    fn collect<'a>(
+        value: &'a Value,
+        owner: &str,
+        features: &BTreeMap<String, Value>,
+        found: &mut BTreeSet<&'a str>,
+    ) {
+        match value {
+            Value::String(id) if id != owner && features.contains_key(id) => {
+                found.insert(id);
+            }
+            Value::Array(values) => {
+                for value in values {
+                    collect(value, owner, features, found);
+                }
+            }
+            Value::Object(values) => {
+                for value in values.values() {
+                    collect(value, owner, features, found);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut found = BTreeSet::new();
+    for (owner, record) in features {
+        for key in ["definition", "placement", "driven_by"] {
+            if let Some(value) = record.get(key) {
+                collect(value, owner, features, &mut found);
+            }
+        }
+    }
+    found
 }
 
 fn input_references(value: &Value, id: &str) -> bool {
