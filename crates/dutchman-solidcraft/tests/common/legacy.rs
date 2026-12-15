@@ -1300,6 +1300,7 @@ fn extrude(value: &Value) -> Option<Value> {
         "solid",
         "feature_input",
         "inner_wire_taper",
+        "outside",
     ];
     if value
         .as_object()?
@@ -1346,6 +1347,9 @@ fn extrude(value: &Value) -> Option<Value> {
         "direction": {"kind": "profile_normal", "reversed": lit(json!(reversed))},
         "origin": origin, "span": span, "output": output,
         "native_options": {}, "source_settings": {}}});
+    if let Some(outside) = value.get("outside") {
+        operation["value"]["outside"] = outside.clone();
+    }
     let (first, second) = match extent["kind"].as_str()? {
         "one_sided" | "symmetric" => (&extent["side"], None),
         "two_sided" => (&extent["first"], Some(&extent["second"])),
@@ -2146,6 +2150,20 @@ mod face_extent_schema_tests {
             "faces":["test:input:face#top"],"state":"test:input:state#1"}}))
         .unwrap();
         assert_eq!(historical["at"]["kind"], "input");
+    }
+
+    #[test]
+    fn outside_cuts_survive_model_view_translation() {
+        for outside in [false, true] {
+            let value = json!({"profile":{"kind":"sketch","value":"test:design:sketch#1"},
+                "direction":{"kind":"profile_normal"},"start":{"kind":"profile_plane"},
+                "extent":{"kind":"one_sided","side":{"termination":{"kind":"through_all"}}},
+                "op":"cut","outside":{"kind":"literal","value":outside}});
+            let operation = extrude(&value).unwrap();
+            let _: cadmpeg_ir::design::feature::FeatureOperation =
+                serde_json::from_value(operation.clone()).unwrap();
+            assert_eq!(operation["value"]["outside"], value["outside"]);
+        }
     }
 
     #[test]
