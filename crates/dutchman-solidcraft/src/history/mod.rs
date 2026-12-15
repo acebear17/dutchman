@@ -540,13 +540,7 @@ fn stored_body_centers(feature: &Value) -> Option<Vec<crate::verify::StoredBody>
                 .map(|value| value.trim().parse::<f64>().ok().filter(|v| v.is_finite()))
                 .collect::<Option<_>>()?;
             Some(crate::verify::StoredBody {
-                lengths: property("body_box_lengths").and_then(|entries| {
-                    let mut matches = entries.split(';').filter_map(|entry| entry.rsplit_once(':')).filter(|(key, _)| key.trim() == id.trim());
-                    let (_, values) = matches.next()?;
-                    if matches.next().is_some() { return None; }
-                    let values = values.split(',').map(|v| v.trim().parse::<f64>().ok().filter(|v| v.is_finite() && *v >= 0.0)).collect::<Option<Vec<_>>>()?;
-                    <[f64; 3]>::try_from(values).ok()
-                }),
+                lengths: None,
                 center: <[f64; 3]>::try_from(point).ok()?,
                 exact: exact.contains(id.trim()),
                 volume: None,
@@ -3046,7 +3040,7 @@ pub(crate) fn prove_blends(
     mapping: &mut Mapping,
     mut replay: impl FnMut(&History, &[u64], bool) -> Replayed,
     mut measure: impl FnMut(&History, std::time::Duration) -> infer::Fit,
-    mut result: impl FnMut(&History, u64, bool) -> Result<infer::Fit, String>,
+    mut result: impl FnMut(&History, u64, bool, bool) -> Result<infer::Fit, String>,
 ) {
     let Ok(history) = &mut mapping.result else {
         return;
@@ -3341,7 +3335,7 @@ pub(crate) fn prove_blends(
         let at = pending.feature.saturating_add(inserted);
         if let Some(fields) = history.features.get_mut(at).and_then(Value::as_object_mut) {
             fields.remove(revolve::FACE_SIDE);
-
+            fields.remove(extrude::OUTSIDE_RESULT);
         }
         let shape_result = history
             .features
@@ -3357,7 +3351,7 @@ pub(crate) fn prove_blends(
                     .and_then(|f| f.get("id"))
                     .and_then(Value::as_u64);
                 let fit = id
-                    .map(|id| result(history, id, final_state && history.stop.is_none()))
+                    .map(|id| result(history, id, final_state && history.stop.is_none(), outside))
                     .unwrap_or_else(|| Err("the mapped cut has no feature identifier".to_owned()));
                 let why = if outside {
                     match fit {
@@ -3382,9 +3376,6 @@ pub(crate) fn prove_blends(
                     first.get_or_insert((pending.outcome, why));
                 }
             }
-        }
-        if let Some(fields) = history.features.get_mut(at).and_then(Value::as_object_mut) {
-            fields.remove(extrude::OUTSIDE_RESULT);
         }
         let result_proof = history
             .features
@@ -6215,21 +6206,6 @@ mod tests {
             why.contains("its starting face was inferred by measurement"),
             "{why}"
         );
-    }
-
-    #[test]
-    fn stored_lengths_are_paired_by_id_without_changing_centers() {
-        let feature = json!({"source_properties": {
-            "body_centers": "first:1,2,3;second:4,5,6",
-            "body_centers_exact": "first",
-            "body_box_lengths": "second:20,30,40;first:7,8,9"
-        }});
-        let bodies = stored_body_centers(&feature).unwrap();
-        assert_eq!(bodies[0].center, [1.0, 2.0, 3.0]);
-        assert_eq!(bodies[0].lengths, Some([7.0, 8.0, 9.0]));
-        assert!(bodies[0].exact);
-        assert_eq!(bodies[1].lengths, Some([20.0, 30.0, 40.0]));
-        assert!(!bodies[1].exact);
     }
 
     #[test]

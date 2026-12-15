@@ -969,16 +969,23 @@ fn sample_agrees(partial: &Value, sample: &Value) -> bool {
         _ => same_point("start") && same_point("end"),
     };
     let faces = match partial.get("faces").and_then(Value::as_array) {
-        Some(faces) if !faces.is_empty() => sample.get("faces").and_then(Value::as_array)
-            .is_some_and(|got| got.len() == faces.len() && faces.iter().all(|face| got.contains(face))),
+        Some(faces) if !faces.is_empty() => sample
+            .get("faces")
+            .and_then(Value::as_array)
+            .is_some_and(|got| {
+                got.len() == faces.len() && faces.iter().all(|face| got.contains(face))
+            }),
         _ => true,
     };
-    let kind = partial.get("curve_kind").filter(|v| !v.is_null())
+    let kind = partial
+        .get("curve_kind")
+        .filter(|v| !v.is_null())
         .is_none_or(|kind| sample.get("curve_kind") == Some(kind));
     ends && faces && kind && same_point("interior")
 }
 
-/// Recover only from an earlier snapshot of the same unchanged body.
+/// Recover only from an earlier snapshot of the same unchanged body. Historical ids
+/// alone do not identify geometry in the final body or in an unrelated input state.
 fn recover_sample(
     feature: &Value,
     state: &Value,
@@ -4260,7 +4267,10 @@ mod tests {
         state["bodies"] = before["bodies"].clone();
         state["body_writers"] = before["body_writers"].clone();
         model["features"] = json!([{"id":"earlier","ordinal":1}]);
-        model["feature_input_topologies"].as_array_mut().unwrap().push(before);
+        model["feature_input_topologies"]
+            .as_array_mut()
+            .unwrap()
+            .push(before);
         let ctx = Context::testing(&model);
         let feature = json!({"id":"f","ordinal":2});
         let state = &model["feature_input_topologies"][0];
@@ -4276,7 +4286,10 @@ mod tests {
         ] {
             let mut contradictory = partial.clone();
             contradictory[key] = value;
-            assert!(recover_sample(&feature, state, &json!("a"), Some(&contradictory), &ctx).is_none(), "{key}");
+            assert!(
+                recover_sample(&feature, state, &json!("a"), Some(&contradictory), &ctx).is_none(),
+                "{key}"
+            );
         }
     }
 

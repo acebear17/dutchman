@@ -771,7 +771,7 @@ impl SolidCraftWriter {
                     mapping,
                     |_, _, _| Err(why.clone()),
                     |_, _| history::infer::Fit::Unknown,
-                    |_, _, _| Ok(history::infer::Fit::Unknown),
+                    |_, _, _, _| Ok(history::infer::Fit::Unknown),
                 );
             }
         }
@@ -834,7 +834,7 @@ impl SolidCraftWriter {
             |history, budget| {
                 self.bounded_profile_check(model, history, step, None, true, budget, progress)
             },
-            |history, id, final_state| {
+            |history, id, final_state, outside| {
                 use history::infer::{Fit, Measure};
                 let cli = self
                     .selected_evaluator(&self.verification)
@@ -874,7 +874,7 @@ impl SolidCraftWriter {
                         return Err(why);
                     }
                 }
-                if history.features.iter().any(|feature| feature.get("id").and_then(Value::as_u64) == Some(id) && feature.get("_outside_result").is_some()) {
+                if outside {
                     verify::outside_bodies_match(stored, bodies.as_deref())?;
                     return Ok(Fit::Matches(Measure {
                         against: dutchman_core::InferredAgainst::StoredBodies,
@@ -2763,7 +2763,7 @@ pub fn mapped_history(model: &Model, report: &mut Report) -> MappedHistory {
         &mut mapping,
         |_, _, _| Err("only a SolidCraft design is replayed to find them".to_owned()),
         |_, _| history::infer::Fit::Unknown,
-        |_, _, _| Ok(history::infer::Fit::Unknown),
+        |_, _, _, _| Ok(history::infer::Fit::Unknown),
     );
     for feature in &mut mapping.features {
         feature.output = Default::default();

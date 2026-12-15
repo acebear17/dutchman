@@ -2320,7 +2320,9 @@ pub(crate) fn outside_bodies_match(
     let missing = "the recorded result has no measured size at this step";
     let replayed = replayed.ok_or(missing)?;
     if stored.is_empty() || stored.len() != replayed.len() {
-        return Err("the outside cut's result body count differs from the recorded result".to_owned());
+        return Err(
+            "the outside cut's result body count differs from the recorded result".to_owned(),
+        );
     }
     let mut free: Vec<_> = replayed.iter().collect();
     for body in stored {
@@ -2332,7 +2334,9 @@ pub(crate) fn outside_bodies_match(
         };
         let mut nearest: Option<(usize, f64, f64)> = None;
         for (slot, got) in free.iter().enumerate() {
-            let center = got.center.ok_or("a replayed result body has no measured center")?;
+            let center = got
+                .center
+                .ok_or("a replayed result body has no measured center")?;
             let size = got.size.ok_or(missing)?;
             let distance = body
                 .center
@@ -2349,11 +2353,15 @@ pub(crate) fn outside_bodies_match(
         let got = free.get(slot).ok_or(missing)?.lengths.ok_or(missing)?;
         if !distance.is_finite()
             || distance > tolerance
-            || want.iter().zip(got).any(|(a, b)| {
-                !a.is_finite() || !b.is_finite() || (a - b).abs() > 2.0 * tolerance
-            })
+            || want
+                .iter()
+                .zip(got)
+                .any(|(a, b)| !a.is_finite() || !b.is_finite() || (a - b).abs() > 2.0 * tolerance)
         {
-            return Err("the outside cut's result box differs from the recorded result at this step".to_owned());
+            return Err(
+                "the outside cut's result box differs from the recorded result at this step"
+                    .to_owned(),
+            );
         }
         free.remove(slot);
     }
@@ -3618,17 +3626,49 @@ mod tests {
 
     #[test]
     fn outside_results_require_the_paired_box_and_body_count() {
-        let stored = [StoredBody { center: [0.0; 3], lengths: Some([10.0; 3]), exact: true, volume: None, faces: None }];
-        let right = Placed { center: Some([0.0; 3]), lengths: Some([10.0; 3]), size: Some(18.0), volume: None, faces: None };
+        let stored = [StoredBody {
+            center: [0.0; 3],
+            lengths: Some([10.0; 3]),
+            exact: true,
+            volume: None,
+            faces: None,
+        }];
+        let right = Placed {
+            center: Some([0.0; 3]),
+            lengths: Some([10.0; 3]),
+            size: Some(18.0),
+            volume: None,
+            faces: None,
+        };
         assert_eq!(outside_bodies_match(&stored, Some(&[right])), Ok(()));
-        let leftover = Placed { lengths: Some([20.0, 10.0, 10.0]), ..right };
+        let leftover = Placed {
+            lengths: Some([20.0, 10.0, 10.0]),
+            ..right
+        };
         assert!(outside_bodies_match(&stored, Some(&[leftover])).is_err());
         assert!(outside_bodies_match(&stored, Some(&[right, right])).is_err());
         for (source, replay) in [
-            ([StoredBody { lengths: None, ..stored[0] }], right),
-            (stored, Placed { lengths: None, ..right }),
+            (
+                [StoredBody {
+                    lengths: None,
+                    ..stored[0]
+                }],
+                right,
+            ),
+            (
+                stored,
+                Placed {
+                    lengths: None,
+                    ..right
+                },
+            ),
         ] {
-            assert_eq!(outside_bodies_match(&source, Some(&[replay])).as_ref().map_err(String::as_str), Err("the recorded result has no measured size at this step"));
+            assert_eq!(
+                outside_bodies_match(&source, Some(&[replay]))
+                    .as_ref()
+                    .map_err(String::as_str),
+                Err("the recorded result has no measured size at this step")
+            );
         }
         assert!(bodies_match(Some(&stored), Some(&[leftover, right])));
         assert_eq!(bodies_differ(Some(&stored), Some(&[leftover])), None);
