@@ -210,7 +210,9 @@ pub(super) fn translate(wire: &mut Value, inputs: Value) {
                 .as_ref()
                 .and_then(|f| f.get("surface").filter(|s| !s.is_null()).cloned())
                 .or_else(|| infer_surface(wire, input, &face));
-            let Some(shape) = shape else { continue };
+            // Membership survives even when the sampled boundary cannot establish
+            // a carrier (for example a deliberately warped splitting face).
+            let shape = shape.unwrap_or_else(|| json!({"kind":"unknown"}));
             let coedges = boundaries.remove(name).unwrap_or_default();
             records["surfaces"]
                 .as_array_mut()
@@ -573,7 +575,39 @@ pub(super) fn consumed_captures(wire: &mut Value, source: &Value) {
                         if tool { capture_index } else { 0 },
                     ))
                     .or_default()
-                    .push(capture["topology"].clone());
+                    .push({
+                        let topology = capture["topology"].clone();
+                        // The design layer expresses an earlier state using the same
+                        // body identity, rather than a model-view state_of alias.
+                        if let (Some(old), Some(current)) = (
+                            topology.pointer("/body/id").and_then(Value::as_str),
+                            capture.get("state_of").and_then(Value::as_str),
+                        ) {
+                            fn rename(value: &mut Value, old: &str, current: &str) {
+                                match value {
+                                    Value::String(id) if id.as_str() == old => {
+                                        *id = current.to_owned()
+                                    }
+                                    Value::Array(rows) => {
+                                        for row in rows {
+                                            rename(row, old, current);
+                                        }
+                                    }
+                                    Value::Object(fields) => {
+                                        for row in fields.values_mut() {
+                                            rename(row, old, current);
+                                        }
+                                    }
+                                    _ => {}
+                                }
+                            }
+                            let mut renamed = topology.clone();
+                            rename(&mut renamed, old, current);
+                            renamed
+                        } else {
+                            topology
+                        }
+                    });
             }
         }
     }
