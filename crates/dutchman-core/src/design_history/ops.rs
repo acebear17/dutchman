@@ -1331,9 +1331,8 @@ fn blend(
                     );
                 }
                 Some("variable") if kind == "fillet" => {
-                    // Keep the typed stations intact, including their source start
-                    // selection and interpolation. The writer still refuses them
-                    // until its exact variable-fillet encoding is established.
+                    // Keep the typed stations, including their source start selection
+                    // and interpolation, for the second pass below to evaluate.
                     json!({"kind":"variable", "stations":payload(size)})
                 }
                 _ => return Err("its blend dimension law is not supported yet".into()),
@@ -1418,6 +1417,15 @@ fn blend(
                 .ok_or("its blend dimension is missing")?;
             converted.insert((*field).to_owned(), json!(binder.number(value)?));
         }
+        if super::json::kind(dimension) == Some("variable") {
+            let stations = dimension
+                .get("stations")
+                .ok_or("its variable radius stations are missing")?;
+            converted.insert(
+                "stations".to_owned(),
+                variable_stations(stations, group.get("edges"), binder)?,
+            );
+        }
         row.insert(key.to_owned(), Value::Object(converted));
         if let Some(weight) = group.get("tangency_weight").filter(|v| !v.is_null()) {
             row.insert("tangency_weight".to_owned(), json!(binder.number(weight)?));
@@ -1439,6 +1447,82 @@ fn blend(
         result.insert("flip_direction".to_owned(), json!(false));
     }
     Ok((json!({"kind": kind, "value": result}), Vec::new()))
+}
+
+/// A variable radius law with its station fractions and radii evaluated and its stated start
+/// named by vertex. The stations keep their source order and placement form.
+fn variable_stations(
+    stations: &Value,
+    edges: Option<&Value>,
+    binder: &Binder<'_>,
+) -> Result<Value, String> {
+    let mut out = stations
+        .as_object()
+        .ok_or("its variable radius stations are malformed")?
+        .clone();
+    if let Some(points) = out.get_mut("points").and_then(Value::as_array_mut) {
+        if points.len() > 256 {
+            return Err("its variable radius stations exceed the blend limit".into());
+        }
+        for point in points {
+            if let Some(fraction) = point
+                .pointer_mut("/at/value/fraction")
+                .filter(|v| !v.is_null())
+            {
+                let number = binder.number(fraction)?;
+                *fraction = json!(number);
+            }
+            if let Some(value) = point.get_mut("value").filter(|v| !v.is_null()) {
+                let number = binder.number(value)?;
+                *value = json!(number);
+            }
+        }
+    }
+    if let Some(start) = out.get_mut("chain_start").filter(|v| !v.is_null()) {
+        // An unresolved start stays stated, so the writer can tell it from a missing one.
+        let vertex = stated_vertex(start, edges);
+        *start = match vertex {
+            Some(vertex) => json!({"vertex": vertex}),
+            None => json!({}),
+        };
+    }
+    Ok(Value::Object(out))
+}
+
+/// The one vertex a chain start picks, in the same state as the set's edges.
+fn stated_vertex(start: &Value, edges: Option<&Value>) -> Option<String> {
+    if start.get("at")? != edges?.get("at")? {
+        return None;
+    }
+    let picks = start
+        .pointer(match start.pointer("/picks/kind")?.as_str()? {
+            "named" => "/picks/value",
+            "rule" => "/picks/value/resolved",
+            _ => return None,
+        })?
+        .as_array()?;
+    let [pick] = picks.as_slice() else {
+        return None;
+    };
+    if ["context", "domain"]
+        .iter()
+        .any(|key| pick.get(*key).is_some_and(|v| !v.is_null()))
+    {
+        return None;
+    }
+    if let Some(rows) = pick.get("resolved").and_then(Value::as_array) {
+        let mut vertices = rows.iter().filter(|row| kind(row) == Some("vertex"));
+        if let Some(row) = vertices.next() {
+            return match vertices.next() {
+                Some(_) => None,
+                None => payload(row).as_str().map(str::to_owned),
+            };
+        }
+    }
+    let target = pick.get("target")?;
+    (kind(target) == Some("vertex"))
+        .then(|| payload(target).as_str().map(str::to_owned))
+        .flatten()
 }
 
 fn blend_edges(selection: &Value, feature: &str, topologies: &[Value]) -> Result<Value, String> {
@@ -2168,7 +2252,7 @@ mod blend_tests {
     }
 
     #[test]
-    fn variable_fillet_projection_preserves_stations_and_start_without_reordering() {
+    fn variable_fillet_projection_evaluates_stations_and_names_the_start() {
         let selection = json!({"at":{"kind":"input"},"picks":{"kind":"named","value":[{"target":{"kind":"edge","value":"edge"}}]}});
         let state = json!({"id":"input","input_of":"blend","edges":["edge"]});
         for start in [None, Some("first"), Some("last"), Some("off_chain")] {
@@ -2189,9 +2273,17 @@ mod blend_tests {
                 &Binder::new(&Value::Null),
             )
             .unwrap();
+            let mut expected = stations.clone();
+            for (index, (fraction, radius)) in [(0.0, 2.0), (1.0, 5.0)].into_iter().enumerate() {
+                expected["points"][index]["at"]["value"]["fraction"] = json!(fraction);
+                expected["points"][index]["value"] = json!(radius);
+            }
+            if let Some(start) = start {
+                expected["chain_start"] = json!({"vertex": start});
+            }
             assert_eq!(
                 mapped["value"]["groups"][0]["radius"],
-                json!({"kind":"variable","stations":stations})
+                json!({"kind":"variable","stations":expected})
             );
         }
     }
