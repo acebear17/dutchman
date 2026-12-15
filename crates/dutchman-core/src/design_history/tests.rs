@@ -3398,12 +3398,18 @@ fn no_effect_options_preserve_projected_geometry() {
             _ => json!({"start":lit(json!(0.0)), "end":lit(json!(0.1)), "neutral":"start"}),
         };
         let mut ir = make(active);
-        assert_eq!(
-            project(&mut ir, &mut Report::default())
-                .unwrap()
-                .unprojected,
-            1
-        );
+        let result = project(&mut ir, &mut Report::default()).unwrap();
+        if option == "outside" {
+            // Active outside extrusion now projects and must retain its operand.
+            assert_eq!(result.unprojected, 0);
+            assert_eq!(
+                operation(&rows(&ir)[0])["value"]["outside"],
+                lit(json!(true))
+            );
+            assert_ne!(operation(&rows(&ir)[0]), operation(&rows(&baseline)[0]));
+        } else {
+            assert_eq!(result.unprojected, 1);
+        }
     }
 }
 

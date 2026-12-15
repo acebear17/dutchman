@@ -1986,13 +1986,16 @@ fn directed_regions_reject_open_separated_crossing_and_reversed_boundaries() {
             result.report().losses()
         );
         if case == "nested" {
-            assert_eq!(
-                feature["value"]["profile"]["value"]["value"]["regions"][0]["hole_boundaries"]
-                    .as_array()
-                    .unwrap()
-                    .len(),
-                1
-            );
+            let region = &feature["value"]["profile"]["value"]["value"]["regions"][0];
+            assert_eq!(region["kind"], "loops");
+            let holes = region["holes"].as_array().unwrap();
+            assert_eq!(holes.len(), 1);
+            let outer = region["outer"].as_u64().unwrap() as usize;
+            let hole = holes[0].as_u64().unwrap() as usize;
+            assert_ne!(outer, hole);
+            let profiles = wire["model"]["sketches"][0]["profiles"].as_array().unwrap();
+            assert_eq!(profiles[outer].as_array().unwrap().len(), 4);
+            assert_eq!(profiles[hole].as_array().unwrap().len(), 4);
         } else {
             assert!(result
                 .report()
