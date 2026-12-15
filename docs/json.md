@@ -2681,3 +2681,15 @@ refusal reason when it is a short label (at most 64 ASCII letters, digits, under
 hyphens, colons, periods, or spaces). Other labels keep the original reason.
 Feature names and native entity names are not used as kind labels. These diagnostics
 do not enable additional rebuilding or change replay, verification, or version checks.
+
+
+We preserve variable-fillet station records, interpolation and any stated `chain_start`
+selection through design-history projection without reversing their source order.
+We still retain the original geometry: this repository does not establish SolidCraft's
+exact variable-fillet radius-station fields or its directed-chain selector. With a stated
+start we report `variable fillets with a stated chain start are not supported yet:
+SolidCraft's exact radius-station and chain-direction fields are not established`.
+Without a start the existing proven-chain-direction refusal remains. We need a documented
+SolidCraft schema or synthetic writer/replay fixture establishing those fields before
+ordering chains or emitting variable fillets. Any future output requires SolidCraft 0.60
+or newer; older targets must retain a named refusal. No report schema changes.

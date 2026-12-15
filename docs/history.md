@@ -894,3 +894,15 @@ empty format 23 design. Dutchman keeps writing `solidcraft/23` for its existing
 representation, preserves the 0.18.2 floor and the default target at 0.60, and
 keeps all existing writer gates and history refusals. The release's STEP shell
 and face-operation fixes do not require a writer command change.
+
+
+We preserve variable-fillet station records, interpolation and any stated `chain_start`
+selection through design-history projection without reversing their source order.
+We still retain the original geometry: this repository does not establish SolidCraft's
+exact variable-fillet radius-station fields or its directed-chain selector. With a stated
+start we report `variable fillets with a stated chain start are not supported yet:
+SolidCraft's exact radius-station and chain-direction fields are not established`.
+Without a start the existing proven-chain-direction refusal remains. We need a documented
+SolidCraft schema or synthetic writer/replay fixture establishing those fields before
+ordering chains or emitting variable fillets. Any future output requires SolidCraft 0.60
+or newer; older targets must retain a named refusal. No report schema changes.

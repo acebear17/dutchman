@@ -767,6 +767,12 @@ fn group(
                 out.insert("style".to_owned(), json!({"type": "chord"}));
             }
             Some("variable") => {
+                if law
+                    .pointer("/stations/chain_start")
+                    .is_some_and(|v| !v.is_null())
+                {
+                    return Err("variable fillets with a stated chain start are not supported yet: SolidCraft's exact radius-station and chain-direction fields are not established".to_owned());
+                }
                 // A radius law needs a source binding to an ordered, directed
                 // chain. Carrier sample order alone does not supply that binding.
                 return Err(
@@ -4558,6 +4564,23 @@ mod tests {
             assert!(error.contains("cornerType"), "{error}");
             assert!(ctx.blends.is_empty());
         }
+    }
+
+    #[test]
+    fn variable_fillet_with_stated_start_keeps_a_named_format_refusal() {
+        let variable = json!([{"edges": picks(&["a"]), "radius": {
+            "kind":"variable", "stations":{"chain_start":{"vertex":"start"},
+            "points":[{"parameter":0.0,"radius":1.0},{"parameter":1.0,"radius":3.0}]}
+        }}]);
+        let error = blend("fillet", variable, json!({}), None).unwrap_err();
+        assert!(
+            error.contains("exact radius-station and chain-direction fields"),
+            "{error}"
+        );
+        assert_eq!(
+            code(&error).as_deref(),
+            Some("history/fillet-construction-unresolved")
+        );
     }
 
     #[test]

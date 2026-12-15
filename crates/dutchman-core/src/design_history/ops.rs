@@ -1318,21 +1318,23 @@ fn blend(
                 Some("distance_angle") => {
                     json!({"kind":"distance_angle","distance":payload(size).get("distance"),"angle":payload(size).get("angle")})
                 }
-                Some("native") if kind == "fillet" => return Err(super::json::kind_reason(
-                    "fillets other than constant-radius or chord-length are not supported yet",
-                    payload(size).as_str(),
-                )),
+                Some("native") if kind == "fillet" => {
+                    return Err(super::json::kind_reason(
+                        "fillets other than constant-radius or chord-length are not supported yet",
+                        payload(size).as_str(),
+                    ))
+                }
                 Some("offsets") => {
                     return Err(
                         "fillets other than constant-radius or chord-length are not supported yet"
                             .into(),
                     );
                 }
-                Some("variable") => {
-                    return Err(
-                        "variable fillets need a proven chain direction: their radius stations are not bound to a source start vertex, which is not supported yet"
-                            .into(),
-                    )
+                Some("variable") if kind == "fillet" => {
+                    // Keep the typed stations intact, including their source start
+                    // selection and interpolation. The writer still refuses them
+                    // until its exact variable-fillet encoding is established.
+                    json!({"kind":"variable", "stations":payload(size)})
                 }
                 _ => return Err("its blend dimension law is not supported yet".into()),
             };
@@ -1403,12 +1405,7 @@ fn blend(
             Some("distance") if kind == "chamfer" => &["distance"],
             Some("two_distances") if kind == "chamfer" => &["first", "second"],
             Some("distance_angle") if kind == "chamfer" => &["distance", "angle"],
-            Some("variable") => {
-                return Err(
-                    "variable fillets need a proven chain direction: their radius stations are not bound to a source start vertex, which is not supported yet"
-                        .to_owned(),
-                )
-            }
+            Some("variable") if kind == "fillet" => &[],
             _ => return Err("its blend dimension law is not supported yet".to_owned()),
         };
         let mut converted = dimension
@@ -2168,6 +2165,35 @@ mod blend_tests {
         assert!(check(&json!({"target":{"kind":"native"}}))
             .unwrap_err()
             .contains("no resolved input edge or witness"));
+    }
+
+    #[test]
+    fn variable_fillet_projection_preserves_stations_and_start_without_reordering() {
+        let selection = json!({"at":{"kind":"input"},"picks":{"kind":"named","value":[{"target":{"kind":"edge","value":"edge"}}]}});
+        let state = json!({"id":"input","input_of":"blend","edges":["edge"]});
+        for start in [None, Some("first"), Some("last"), Some("off_chain")] {
+            let mut stations = json!({"points":[
+                {"at":{"kind":"parameter","value":{"along":{"kind":"chain"},"fraction":{"kind":"literal","value":0.0}}},"value":{"kind":"literal","value":2.0}},
+                {"at":{"kind":"parameter","value":{"along":{"kind":"chain"},"fraction":{"kind":"literal","value":1.0}}},"value":{"kind":"literal","value":5.0}}
+            ],"law":{"kind":"linear"}});
+            if let Some(start) = start {
+                stations["chain_start"] = json!({"at":{"kind":"input"},"picks":{"kind":"named","value":[{"target":{"kind":"vertex","value":start}}]}});
+            }
+            let operation = json!({"sets":[{"kind":"edges","edges":selection,"section":{"size":{"kind":"variable","value":stations}}}],"native_options":{},"source_settings":{}});
+            let (mapped, _) = blend(
+                "fillet",
+                &operation,
+                "blend",
+                std::slice::from_ref(&state),
+                false,
+                &Binder::new(&Value::Null),
+            )
+            .unwrap();
+            assert_eq!(
+                mapped["value"]["groups"][0]["radius"],
+                json!({"kind":"variable","stations":stations})
+            );
+        }
     }
 
     #[test]
