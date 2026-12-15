@@ -601,3 +601,6 @@ The `shell_box` helper in `dutchman-solidcraft/tests/history.rs` constructs synt
 CADIR for a 30 × 20 × 10 mm box with an open top, using the unit-cube history
 helper and resized sketch and historical face coordinates. It tests inward,
 outward, both-sided, and unstated shell directions; no native file is copied.
+
+Outside-cut bounds regressions also construct selected-loop profiles and two-sided stock
+in code using the same generic block fixture; no CAD files are added.
