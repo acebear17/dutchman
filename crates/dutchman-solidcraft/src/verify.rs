@@ -646,7 +646,7 @@ pub enum VersionGate {
     /// gate starts at the oldest release of the support window.
     WorkPlaneExtent,
     /// Corner Join (`sheet_corner_join`) between two edge flanges. SolidCraft has it since
-    /// 0.51.0; the gate starts at the oldest release of the support window.
+    /// 0.51.0; the gate starts at the default target, which is inside the support window.
     CornerJoin,
 }
 
@@ -673,7 +673,7 @@ impl VersionGate {
             Self::HoleThreadDepth => SolidCraftVersion::V0_40_0,
             Self::HoleThreadClass => SolidCraftVersion::V0_43_0,
             Self::BlendListedEdges => SolidCraftVersion::V0_40_0,
-            Self::SignedRevolve => SolidCraftVersion::V0_53_0,
+            Self::SignedRevolve => SolidCraftVersion::V0_60_0,
             Self::SquareFaceChamfer => SolidCraftVersion::V0_46_1,
             Self::CylindricalTerminalFace => SolidCraftVersion::V0_51_2,
             Self::SlantedFaceExtent => SolidCraftVersion::V0_44_0,
@@ -682,7 +682,7 @@ impl VersionGate {
             Self::ScopedBodies => SolidCraftVersion::V0_44_0,
             Self::ClosedCircleBlend | Self::SpatialHoleLocations => SolidCraftVersion::V0_44_1,
             Self::WorkPlaneExtent => SolidCraftVersion::V0_46_0,
-            Self::CornerJoin => SolidCraftVersion::V0_53_0,
+            Self::CornerJoin => SolidCraftVersion::V0_60_0,
         }
     }
 
@@ -786,6 +786,10 @@ pub struct SolidCraftVersion([u64; 3]);
 impl SolidCraftVersion {
     /// Release used to prove cosmetic thread face resizing from class diameters.
     pub const V0_54_1: Self = Self([0, 54, 1]);
+
+    /// The default target when design-layer history was mapped: negative revolve angles, corner
+    /// joins and blend edges named by generated faces start here.
+    pub const V0_60_0: Self = Self([0, 60, 0]);
 
     /// First release whose CLI eval path can be avoided with a measured inspection.
     pub const V0_53_0: Self = Self([0, 53, 0]);
