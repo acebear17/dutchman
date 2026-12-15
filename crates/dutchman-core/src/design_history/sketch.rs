@@ -949,11 +949,22 @@ pub(super) fn constraints(design: &Value, sketches: &[Value]) -> Vec<Value> {
             if kind(operand) != Some("entity") { return None; }
             roles.locus(sketch, payload(operand).as_str()?)
         };
+        let is_line = |id: &str| {
+            let curve = roles.entity(sketch, id).and_then(|entity| {
+                match entity.pointer("/definition/kind").and_then(Value::as_str) {
+                    Some("free") => entity.pointer("/definition/value"),
+                    Some("defined") => entity.pointer("/definition/value/solved"),
+                    _ => None,
+                }
+            });
+            curve.and_then(kind) == Some("line")
+        };
         let definition = match kind(relation)? {
             "length" | "distance" | "radial" | "angle" if parameter().is_none() =>
                 json!({"kind":"native", "native_kind":"dimension with unresolved parameter",
                     "entities":[], "operands":[], "native_properties":{}}),
             "coincident" if v.get("contact").is_none_or(Value::is_null)
+                && (locus("a").is_some() || locus("b").is_some())
                 && ((v.pointer("/a/kind").and_then(Value::as_str) == Some("frame")
                     && v.pointer("/a/value").and_then(Value::as_str) == Some("origin"))
                     || (v.pointer("/b/kind").and_then(Value::as_str) == Some("frame")
@@ -988,9 +999,11 @@ pub(super) fn constraints(design: &Value, sketches: &[Value]) -> Vec<Value> {
             "distance" if v.get("doubled").and_then(Value::as_bool) != Some(true) => {
                 let first = locus("a")?;
                 let second = locus("b")?;
-                // A line's endpoint distance is its length, preserving the
-                // existing editable length relation after neutral decoding.
-                if v.get("along").is_none_or(Value::is_null)
+                // Onshape's LENGTH reads as the distance between a line's ends. Keep it as the
+                // line's length; an arc's ends are its chord, not its length.
+                if sketch.starts_with("onshape:")
+                    && v.get("along").is_none_or(Value::is_null)
+                    && payload(&first).as_str().is_some_and(is_line)
                     && first.get("value") == second.get("value")
                     && matches!((kind(&first), kind(&second)),
                         (Some("start"), Some("end")) | (Some("end"), Some("start")))
