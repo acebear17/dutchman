@@ -1244,7 +1244,12 @@ fn blend(
             &[],
         )?;
         if let Some(controls) = operation.get("controls") {
-            refuse_blend_stated(kind, controls, &["corners", "limits", "transitions"], &[])?;
+            let mut known = vec!["corners", "limits", "transitions"];
+            // The source's default edge overflow is what SolidCraft's ordinary fillet does.
+            if controls.get("overflow").and_then(super::json::kind) == Some("default") {
+                known.push("overflow");
+            }
+            refuse_blend_stated(kind, controls, &known, &[])?;
             for field in ["corners", "limits", "transitions"] {
                 if controls
                     .get(field)

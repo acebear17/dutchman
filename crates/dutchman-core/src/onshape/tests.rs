@@ -49,6 +49,7 @@ fn read(bytes: &[u8]) -> (Value, Report) {
             .find(|loss| loss.code.as_deref() == Some("onshape/in-tree-reader"));
         panic!("public Onshape decode failed: {error}; fallback marker: {fallback:?}");
     });
+    super::review::zz_dump(&model.ir, &report);
     let mut wire = crate::ir_wire::to_value(&model.ir).unwrap()["model"].clone();
     wire["features"]
         .as_array_mut()

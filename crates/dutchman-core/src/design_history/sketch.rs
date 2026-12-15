@@ -966,6 +966,10 @@ pub(super) fn constraints(design: &Value, sketches: &[Value]) -> Vec<Value> {
             }
             k @ ("parallel" | "perpendicular" | "concentric" | "collinear" | "tangent" | "curvature") =>
                 json!({"kind": k, "first": entity("a")?, "second": entity("b")?}),
+            "midpoint" if entity("of").is_some() => {
+                let point = v.get("point").and_then(Value::as_str)?;
+                json!({"kind": "midpoint", "point": roles.locus(sketch, point)?, "entity": entity("of")?})
+            }
             "fixed" => json!({"kind": "fixed", "entity": entity("of")?}),
             "equal" => {
                 let members = v.get("members")?.as_array()?;
