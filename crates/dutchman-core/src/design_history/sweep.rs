@@ -365,7 +365,9 @@ fn targets(value: &Value) -> Result<Option<Value>, String> {
         _ => return Err("its sweep target state is not resolved".into()),
     }
     if value.get("native").is_some() {
-        return Err("its sweep targets with a native selection record are not supported yet".into());
+        return Err(
+            "its sweep targets with a native selection record are not supported yet".into(),
+        );
     }
     match value.get("picks").and_then(kind) {
         Some("named") => {}
