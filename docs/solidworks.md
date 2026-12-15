@@ -28,3 +28,9 @@ edge selects exactly one edge on the rebuilt body. Turning verification and
 replay off prevents that final match; it does not mean the stored input is
 missing. Conversion measurements must take history counts and blockers from the
 verified conversion, including clearing blockers when that conversion succeeds.
+
+Stored design input geometry can supply trimmed ellipse and B-spline edge samples
+for blend selection. Polynomial and rational B-splines use cadmpeg's typed curve
+evaluation. The reader checks the trim
+endpoints against the edge's vertices; missing or unproven facts keep the existing
+refusal. Curved samples do not enable curved flange attachments.

@@ -2657,3 +2657,16 @@ Loft native-option maps also emit `design-history/native-options-unread` at info
 The subject names the loft, and the detail lists the option keys and states that rebuilt
 geometry requires verification. This note does not assert that verification succeeded;
 consult the conversion outcome. Without verification, the original remains visible.
+
+The `design-history/construction-unstated` informational note also applies to 3D
+sketches. Its detail is "the source did not state which sketch entities are
+construction geometry; they were read as profile geometry". The projected
+feature's `source_properties.construction_stated` is `"false"` for these sketches,
+as for flat sketches. Internal projected spatial sketch rows also retain a
+boolean `construction_stated: false` so path readers can require a proven chain.
+
+The `design-history/no-solid-geometry` informational note identifies a native
+feature omitted because its unique, complete, current stored states before and
+after are exactly equal and it has no consumers. Its detail is "the feature was
+left out because it makes no solid geometry; its complete stored states before
+and after are equal". The subject is the feature name.

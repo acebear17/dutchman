@@ -333,3 +333,24 @@ axis directions can also retain editable history without a cached plane frame.
 Literal translations and rotations use the axes left by earlier steps. Geometric
 plane constraints alone still stop with the unresolved-origin reason when they
 do not specify the sketch frame.
+
+When the source leaves a picked 3D sketch entity's construction state unstated,
+Dutchman reads it as profile geometry and reports the same construction-state note as for
+a flat sketch. Entities nothing picks remain construction helpers, with their
+existing per-entity notes. Stated construction curves remain visible helpers.
+For sketches with unstated construction
+state, multiple selected path curves must be distinct lines with exact matching
+endpoints in selection order and no branches. Other multi-curve paths retain the
+original geometry with a reason until their traversal can be proven. Explicit
+3D extrusion boundaries still require a source-stated plane, closed traversal,
+and the existing source-body checks.
+
+### Features that make no solid geometry
+
+A native feature can be left out of editable history when complete stored states
+immediately before and after it are exactly equal and no other feature depends on
+it. Dutchman reports that it was left out because it makes no solid geometry and
+continues mapping later features. Display names never establish this proof.
+Missing, stale, ambiguous, or different states keep the existing history stop.
+A native kind whose meaning is unknown still stops when equality cannot be proven.
+Replay verification remains required.

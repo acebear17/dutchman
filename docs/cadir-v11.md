@@ -332,5 +332,8 @@ not choose those from final topology or a source method name.
 The internal spatial reader distinguishes construction helpers from geometry used by
 features. When a spatial entity has no construction state, it carries the entity as
 construction only if no feature or spatial derivation references it or its whole
-sketch. Unresolved picks retain the refusal. The projection reports a note when it carries an unstated entity as construction.
+sketch. The projection reports a note when it carries an unstated entity as construction.
+Referenced entities, including those with unresolved picks, are read as profile
+geometry, with one construction-state note per sketch and
+`construction_stated: false`. Paths and guides in these sketches require a proven chain.
 Explicit construction states are unchanged.

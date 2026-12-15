@@ -38,32 +38,36 @@ pub(super) fn project(design: &Value, id: &str) -> Result<(Value, Vec<Value>, Ve
             }
         }
     }
+    let unused = |e: &&Value| {
+        !unresolved
+            && !references.contains(id)
+            && text(e, "id").is_some_and(|id| !references.contains(id))
+    };
     let rows = entities
         .iter()
-        .map(|e| {
-            entity_row(
-                e,
-                id,
-                &ids,
-                !unresolved
-                    && !references.contains(id)
-                    && text(e, "id").is_some_and(|id| !references.contains(id)),
-            )
-        })
+        .map(|e| entity_row(e, id, &ids, unused(e)))
         .collect::<Result<Vec<_>, _>>()?;
     let constraints = super::json::rows(design, "spatial_sketch_constraints")
         .filter(|r| text(r, "sketch") == Some(id))
         .map(|r| constraint_row(r, id, &ids))
         .collect::<Result<Vec<_>, _>>()?;
-    let notes: Vec<_> = entities.iter().filter(|e| e.get("construction").and_then(Value::as_bool).is_none()).filter_map(|e| text(e, "id")).map(|id| format!("spatial entity {id} has no stated construction state; carried as construction because no feature picks it")).collect();
+    let notes: Vec<_> = entities.iter().filter(|e| unused(e)).filter(|e| e.get("construction").and_then(Value::as_bool).is_none()).filter_map(|e| text(e, "id")).map(|id| format!("spatial entity {id} has no stated construction state; carried as construction because no feature picks it")).collect();
     let mut row = json!({"id":id,"profiles":[],"construction_notes":notes});
+    if entities
+        .iter()
+        .any(|e| !unused(e) && e.get("construction").and_then(Value::as_bool).is_none())
+    {
+        if let Some(fields) = row.as_object_mut() {
+            fields.insert("construction_stated".into(), json!(false));
+        }
+    }
     if let (Some(name), Some(o)) = (text(sketch, "name"), row.as_object_mut()) {
         o.insert("name".into(), json!(name));
     }
     Ok((row, rows, constraints))
 }
-// A conservative reference inventory: strings outside picks may keep a refusal,
-// but can never incorrectly establish that a selected entity is unused.
+// A conservative reference inventory: strings outside picks may count an entity
+// as selected, but can never incorrectly establish that it is unused.
 fn collect_references<'a>(
     value: &'a Value,
     references: &mut BTreeSet<&'a str>,
@@ -112,8 +116,7 @@ fn entity_row(
     let construction = entity
         .get("construction")
         .and_then(Value::as_bool)
-        .or_else(|| unused.then_some(true))
-        .ok_or("a spatial entity's construction state is unknown")?;
+        .unwrap_or(unused);
     let roles = entity
         .get("roles")
         .and_then(Value::as_array)

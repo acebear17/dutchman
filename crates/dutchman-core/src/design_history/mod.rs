@@ -454,6 +454,51 @@ fn project_design(ir: &CadIr, design: &Value, report: &mut Report) -> Option<(Va
     let sketches = sketch::Sketches::new(&design);
     let binder = parameters::Binder::new(&design);
     for id in &plan.order.members {
+        let geometry_free = plan.features.get(id).is_some_and(|feature| {
+            feature
+                .pointer("/definition/operation/kind")
+                .and_then(Value::as_str)
+                == Some("native")
+                && feature
+                    .pointer("/definition/operation/value/kind")
+                    .and_then(Value::as_str)
+                    .is_some_and(|kind| {
+                        // Specific native handlers in ops::project keep the first chance,
+                        // including handlers that explain why replay must stop.
+                        kind.starts_with("sldprt:")
+                            && !matches!(
+                                kind.rsplit(':').next(),
+                                Some(
+                                    "tree_node"
+                                        | "mirror_shape"
+                                        | "JointOrigin"
+                                        | "As-built"
+                                        | "As-built Joint"
+                                )
+                            )
+                    })
+                && unsupported_envelope(feature).is_none()
+                && !plan.order.refusals.contains_key(id)
+                && plan.owned.get(id).is_none_or(Vec::is_empty)
+                && !plan.features.iter().any(|(other, record)| {
+                    other != id
+                        && ["definition", "placement", "driven_by"].iter().any(|key| {
+                            contains_reference(record.get(key).unwrap_or(&Value::Null), id)
+                        })
+                })
+                && !json::rows(&plan.design, "sketches")
+                    .any(|sketch| text(sketch, "owner") == Some(id.as_str()))
+                && outputs_index.unchanged(id)
+        });
+        if geometry_free {
+            report.push_coded(
+                Severity::Info,
+                plan.features.get(id).and_then(|feature| text(feature, "name")).unwrap_or(id),
+                "design-history/no-solid-geometry",
+                "the feature was left out because it makes no solid geometry; its complete stored states before and after are equal",
+            );
+            continue;
+        }
         plan.feature(id, &sketches, &binder, &mut out, report);
     }
     // Sketches outside the timeline remain reference geometry. Their owning
@@ -853,6 +898,20 @@ impl Plan {
                         }
                     }
                     let mut row = out.row(&header);
+                    if sketch.get("construction_stated").and_then(Value::as_bool) == Some(false) {
+                        if let Some(properties) = row
+                            .get_mut("source_properties")
+                            .and_then(Value::as_object_mut)
+                        {
+                            properties.insert("construction_stated".into(), json!("false"));
+                        }
+                        report.push_coded(
+                            Severity::Info,
+                            text(&sketch, "name").or_else(|| text(&sketch, "id")).unwrap_or(&header.name),
+                            CODE_CONSTRUCTION,
+                            "the source did not state which sketch entities are construction geometry; they were read as profile geometry",
+                        );
+                    }
                     set_operation(
                         &mut row,
                         json!({"kind":"spatial_sketch","value":{"sketch":payload(operation)}}),
