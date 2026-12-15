@@ -354,3 +354,9 @@ continues mapping later features. Display names never establish this proof.
 Missing, stale, ambiguous, or different states keep the existing history stop.
 A native kind whose meaning is unknown still stops when equality cannot be proven.
 Replay verification remains required.
+
+Curve operations that are not supported yet name their typed definition (for example,
+spline, helix, or projection) in the stop reason. A native curve definition also names
+its source label. A native label alone does not establish whether a composite curve or
+split line only carries geometry or changes body topology, so it cannot authorize
+skipping the operation. Original geometry and existing replay checks are preserved.
