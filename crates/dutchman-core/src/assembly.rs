@@ -6360,7 +6360,7 @@ mod tests {
             {"id":builder,"definition":{"operation":{"kind":"sketch","value":sketch}}},
             {"id":id("feature","extrude"),"component":"f3d:model:component#block", "definition":{"operation":operation}}
         ]);
-        wire["design"]["sketches"] = json!([{"id":sketch,"owner":builder,"solve":{"status":"current"},"native_options":{},"source_settings":{},
+        wire["design"]["sketches"] = json!([{"id":sketch,"owner":builder,"solve":{"status":"current"},"loops":[],"native_options":{},"source_settings":{},
             "plane":{"kind":"placed","inputs":[],"after":[],"resolved_in":{},"resolved":{"origin":{"x":10.0,"y":0.0,"z":0.0},
                 "x_axis":{"x":0.0,"y":1.0,"z":0.0},"y_axis":{"x":0.0,"y":0.0,"z":1.0},
                 "z_axis":{"x":1.0,"y":0.0,"z":0.0}}}}]);

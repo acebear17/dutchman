@@ -50,7 +50,7 @@ fn frame(origin: [f64; 3], normal: [f64; 3], x: [f64; 3]) -> Value {
 pub(crate) fn square_sketch(n: u32, owner: u32) -> (Value, Vec<Value>) {
     let sketch = json!({"id": sketch_id(n), "owner": feature_id(owner), "name": format!("Sketch {n}"),
         "plane": frame([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
-        "solve": {"status": "current"}, "native_options": {}, "source_settings": {}});
+        "solve": {"status": "current"}, "loops": [], "native_options": {}, "source_settings": {}});
     let corners = [[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]];
     let entities = (0..4)
         .map(|k| {

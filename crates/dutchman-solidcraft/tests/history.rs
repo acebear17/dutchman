@@ -10375,7 +10375,7 @@ fn with_unresolved_sketch(model: &Model, name: &str) -> Model {
         .push(json!({
         "id":id,"owner":owner,"name":name,
         "plane":{"kind":"placed","inputs":[],"after":[],"resolved_in":{}},
-        "solve":{"status":"current"},"native_options":{},"source_settings":{}}));
+        "solve":{"status":"current"},"loops":[],"native_options":{},"source_settings":{}}));
     Model {
         ir: dutchman_core::ir_wire::from_value(wire).unwrap(),
         ..model.clone()
@@ -23108,7 +23108,7 @@ fn design_cube(features: Vec<Value>, sketches: &[(u32, u32)], rollback: Option<u
                     "x_axis": {"x": 1.0, "y": 0.0, "z": 0.0},
                     "y_axis": {"x": 0.0, "y": 1.0, "z": 0.0},
                     "z_axis": {"x": 0.0, "y": 0.0, "z": 1.0}}},
-            "solve": {"status": "current"}, "native_options": {}, "source_settings": {}}),
+            "solve": {"status": "current"}, "loops": [], "native_options": {}, "source_settings": {}}),
         );
         let corners = [[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]];
         for k in 0..4 {
