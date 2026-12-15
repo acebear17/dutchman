@@ -126,6 +126,11 @@ pub(super) fn order(design: &Value) -> Result<Order, String> {
                     }
                 }
                 for id in groups {
+                    if !side_root(&containers, &features, id, 0, &mut BTreeSet::new())? {
+                        return Err(format!(
+                            "the side root {id} carries body-producing features"
+                        ));
+                    }
                     group(&containers, id, &mut flat)?;
                 }
             }

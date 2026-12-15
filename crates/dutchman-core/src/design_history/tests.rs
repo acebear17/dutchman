@@ -156,6 +156,15 @@ pub(crate) fn design_with_parameters(
         "occurrences": {}, "current": [], "unproduced": []}]);
     design["containers"] = json!([{"kind": "ordered", "value": {"id": TIMELINE, "kind": "timeline",
         "members": members, "folders": [], "rollback": rollback}}]);
+    let mut sketches = sketches;
+    for (sketch, _) in &mut sketches {
+        if features.iter().any(|feature| {
+            feature["id"] == sketch["owner"]
+                && feature["definition"]["operation"]["kind"] == "sketch"
+        }) {
+            sketch.as_object_mut().unwrap().remove("name");
+        }
+    }
     design["features"] = Value::Array(features);
     design["parameters"] = Value::Array(parameters);
     design["sketches"] = Value::Array(sketches.iter().map(|(s, _)| s.clone()).collect());
@@ -3346,7 +3355,7 @@ fn no_effect_options_preserve_projected_geometry() {
         active["value"][option] = match option {
             "outside" => lit(json!(true)),
             "fit" => json!({"outer":lit(json!(1.0)), "inner":lit(json!(0.0))}),
-            _ => json!({"start":lit(json!(0.0)), "end":lit(json!(0.1))}),
+            _ => json!({"start":lit(json!(0.0)), "end":lit(json!(0.1)), "neutral":"start"}),
         };
         let mut ir = make(active);
         assert_eq!(
@@ -3365,8 +3374,13 @@ fn split_box_native_options_do_not_prove_the_kept_side() {
     let wire = crate::ir_wire::to_value(&cube).unwrap();
     let body = wire["geometry"]["bodies"][0]["id"].clone();
     let selection = |kind: &str, id: Value| {
-        json!({"at":{"kind":"input"},"picks":{"kind":"named","value":[{
-            "target":{"kind":kind,"value":id}}]}})
+        let pick = if kind == "body" {
+            json!({"target":{"kind":"entity","value":{"kind":"root","value":{"container":TIMELINE}}},
+                "resolved":[{"kind":"body","value":id}]})
+        } else {
+            json!({"target":{"kind":kind,"value":id}})
+        };
+        json!({"at":{"kind":"input"},"picks":{"kind":"named","value":[pick]}})
     };
     let plane = datum(
         1,
@@ -3418,7 +3432,7 @@ fn split_box_native_options_do_not_prove_the_kept_side() {
 fn helix_after_a_block(options: Value) -> CadIr {
     let helix = json!({"kind": "helical_sweep", "value": {
         "section": {"kind": "profile", "at": {"kind": "input"}, "picks": {"kind": "named",
-            "value": [{"target": {"kind": "sketch", "value": sketch_id(1)}}]}},
+            "value": [{"target": {"kind": "sketch", "value": sketch_id(2)}}]}},
         "helix": {
             "placement": {"inputs": [], "after": [], "resolved_in": {}, "resolved": {
                 "origin": {"x": 0.0, "y": 0.0, "z": 0.0},
@@ -3435,7 +3449,7 @@ fn helix_after_a_block(options: Value) -> CadIr {
             feature(1, "Block", extrude(1, Some(blind(5.0)), new_body())),
             feature(2, "Coil", helix),
         ],
-        vec![square_sketch(1, 1)],
+        vec![square_sketch(1, 1), square_sketch(2, 2)],
         None,
     )
 }
@@ -3491,7 +3505,7 @@ fn spatial_unknown_construction_converts_with_the_flat_sketch_note() {
     }]);
     wire["design"]["spatial_sketch_entities"] = json!([{
         "id":"test:design:spatial-sketch-entity#1","sketch":"test:design:spatial-sketch#1",
-        "construction":null,"roles":[],"definition":{"kind":"free","value":{
+        "roles":[],"definition":{"kind":"free","value":{
             "kind":"line","value":{"start":[0,0,0],"end":[1,0,0]}
         }}
     }]);
@@ -3524,7 +3538,7 @@ fn geometry_free_native_requires_equal_stored_states_and_no_consumers() {
     ] {
         let mut later = feature(2, "Later", native("test:tree_node"));
         if case == "consumer" {
-            later["driven_by"] = json!({"kind":"feature","value":feature_id(1)});
+            later["definition"]["operation"]["value"]["source_settings"] = json!({"test:consumer":{"kind":"selection","value":{"at":{"kind":"input"},"picks":{"kind":"named","value":[{"target":{"kind":"feature_result","value":feature_id(1)}}]}}}});
         }
         let ir = design_only(
             vec![

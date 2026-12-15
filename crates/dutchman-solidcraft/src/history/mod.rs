@@ -5739,13 +5739,13 @@ mod tests {
         let mut wire = dutchman_core::ir_wire::to_value(&model.ir).unwrap();
         wire["design"]["containers"][0]["value"]["members"] = json!([
             {"kind":"feature","value":design::feature_id(1)},
-            {"kind":"container","value":"synthetic:group"},
+            {"kind":"container","value":"synthetic:design:container#group"},
             {"kind":"feature","value":design::feature_id(3)}]);
         wire["design"]["containers"]
             .as_array_mut()
             .unwrap()
             .push(json!({
-            "kind":"unordered","value":{"id":"synthetic:group","kind":"group",
+            "kind":"unordered","value":{"id":"synthetic:design:container#group","kind":"group",
                 "members":[{"kind":"feature","value":design::feature_id(2)}]}}));
         model.ir = dutchman_core::ir_wire::from_value(wire).unwrap();
         let mapping = map(
