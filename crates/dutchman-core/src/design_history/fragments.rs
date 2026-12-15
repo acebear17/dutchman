@@ -454,9 +454,9 @@ pub(super) fn ring(
         .values()
         .filter(|g| {
             text(g, "kind") == Some("line")
-                && ["start", "end"].iter().any(|key| {
-                    g.get(*key).and_then(|v| point(v).ok()).is_none()
-                })
+                && ["start", "end"]
+                    .iter()
+                    .any(|key| g.get(*key).and_then(|v| point(v).ok()).is_none())
         })
         .count();
     if missing_ends > 0 {
