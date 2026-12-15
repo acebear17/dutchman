@@ -988,7 +988,12 @@ fn opaque_json_attachments_are_not_admitted_as_studio_response_trees() {
 pub(super) fn zz_dump(ir: &cadmpeg_ir::CadIr, report: &crate::Report) {
     let w = crate::ir_wire::to_value(ir).unwrap();
     let cut = |v: &Value| v.to_string().chars().take(900).collect::<String>();
-    for arena in ["features", "sketch_constraints", "parameters", "evaluations"] {
+    for arena in [
+        "features",
+        "sketch_constraints",
+        "parameters",
+        "evaluations",
+    ] {
         for row in w["design"][arena].as_array().into_iter().flatten() {
             eprintln!("ZZ design.{arena} {}", cut(row));
         }

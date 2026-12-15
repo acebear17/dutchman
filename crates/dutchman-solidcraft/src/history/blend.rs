@@ -3205,7 +3205,7 @@ mod tests {
 
     use serde_json::{json, Value};
 
-    use super::{generated, Context};
+    use super::{generated, historical, recover_sample, Context};
     use crate::history::sketch::Mapped;
 
     fn proof(edges: Vec<super::Input>) -> super::Pending {

@@ -1480,7 +1480,7 @@ fn legacy_outside_region(
     ) {
         return Err(refused.to_owned());
     }
-    let sketch = ctx.sketches.get(sketch_id).cloned().ok_or(refused)?;
+    ctx.sketches.get(sketch_id).ok_or(refused)?;
     let ordinal = feature
         .get("ordinal")
         .and_then(Value::as_u64)
