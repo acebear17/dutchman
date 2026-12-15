@@ -9991,8 +9991,7 @@ fn a_base_feature_imports_its_own_body_when_the_source_keeps_it() {
         .is_some_and(|blob| blob.starts_with("blobs/")));
     assert!(first.get("_step").is_none() && first.get("_bodies").is_none());
     // A second history body for the same base feature leaves it unclear which is its own.
-    let mut doubled = based_cube_changed_later(true);
-    let wire = dutchman_core::ir_wire::to_value(&doubled.ir).unwrap();
+    let (mut doubled, wire) = based_cube_changed_later_fixture(true);
     doubled = with_alternative_capture(
         &doubled,
         wire["model"]["history_bodies"][0]["produced_by"]
@@ -29595,7 +29594,7 @@ fn cylindrical_draft(flipped: bool) -> Model {
     for (i, z) in [0.0, 10.0].into_iter().enumerate() {
         rows.push(json!({"edge":format!("ring{i}"),"faces":if i == 0 {vec![wall, base]} else {vec![wall]},"supports":[],
             "start":{"x":3.0,"y":0.0,"z":z},"end":{"x":3.0,"y":0.0,"z":z},
-            "interior":{"x":-3.0,"y":0.0,"z":z},"tangent":{"x":0.0,"y":1.0,"z":0.0}}));
+            "interior":{"x":-3.0,"y":0.0,"z":z},"tangent":{"x":0.0,"y":-1.0,"z":0.0}}));
     }
     rows.push(json!({"edge":"seam","faces":[wall],"supports":[],
         "start":{"x":3.0,"y":0.0,"z":0.0},"end":{"x":3.0,"y":0.0,"z":10.0},
@@ -29613,6 +29612,35 @@ fn cylindrical_draft(flipped: bool) -> Model {
         ir: common::legacy::from_str(&wire.to_string()).unwrap(),
         ..model
     }
+}
+
+#[test]
+fn sketch_only_edits_refresh_the_unchanged_extrusions_profile() {
+    let mut model = cube_with_history(10.0, whole_sketch(), None);
+    let mut wire = dutchman_core::ir_wire::to_value(&model.ir).unwrap();
+    let features = wire["model"]["features"].clone();
+    wire["model"]["sketch_constraints"] = json!([]);
+    wire["model"]["sketch_entities"] = json!([circle(1, [5.0, 5.0], 3.0)]);
+    wire["model"]["sketches"][0]["profiles"] =
+        json!([[{"entity":"f3d:model:sketch-entity#1","reversed":false}]]);
+    assert_eq!(wire["model"]["features"], features);
+    model.ir = common::legacy::from_value(wire).unwrap();
+    let (document, report) = convert(
+        &model,
+        &SolidCraftWriter::new().verification(Verification::Off),
+    );
+    assert!(
+        history_line(&report).starts_with("2 of 2 features rebuilt"),
+        "{report:?}"
+    );
+    assert_eq!(
+        document["features"][0]["sketch"]["curves"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(document["features"][1]["type"], "extrude");
 }
 
 #[test]
@@ -31111,12 +31139,21 @@ fn consecutive_outside_fixture(symmetric: bool, mismatch: bool) -> Model {
         .clone();
     second["id"] = json!("synthetic:outside:feature#second");
     second["name"] = json!("Second outside cut");
-    second["ordinal"] = json!(second["ordinal"].as_u64().unwrap() + 1);
+
     if symmetric {
         second["definition"]["operation"]["value"]["span"] =
             json!({"kind":"symmetric","limit":{"kind":"through_all"}});
     }
     features.push(second);
+    for container in wire["design"]["containers"].as_array_mut().unwrap() {
+        let members = container["value"]["members"].as_array_mut().unwrap();
+        if members.iter().any(|member| {
+            member["kind"] == "feature" && member["value"] == "synthetic:outside:feature#cut"
+        }) {
+            members.push(json!({"kind":"feature","value":"synthetic:outside:feature#second"}));
+        }
+    }
+
     Model {
         ir: dutchman_core::ir_wire::from_value(wire).unwrap(),
         ..model
