@@ -613,7 +613,7 @@ fn flange(sheet: &Value, feature: &str, plan: &Plan, binder: &Binder<'_>) -> Res
         .and_then(Value::as_array)
         .is_some_and(|rows| {
             rows.iter().any(|row| {
-                text(row, "edge").is_some_and(|id| edges.iter().any(|edge| edge == id))
+                text(row, "edge").is_some_and(|id| edges.iter().any(|edge| *edge == id))
                     && matches!(text(row, "curve_kind"), Some("ellipse" | "nurbs"))
             })
         })

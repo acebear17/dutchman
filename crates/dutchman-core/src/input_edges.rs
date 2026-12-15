@@ -82,9 +82,9 @@ pub(crate) fn sample(ir: &cadmpeg_ir::CadIr, id: &str, body: &str) -> Option<Val
         let (ctx, _) = DecodeContext::from_root_bytes(&[], &arena, &policy).ok()?;
         let interior = cadmpeg_ir::eval::decode::curve_point(&ctx, &curve.geometry, mid).ok()?;
         let tangent = cadmpeg_ir::eval::decode::curve_tangent(&ctx, &curve.geometry, mid).ok()?;
-        let mut tangent = cadmpeg_ir::units::UnitVector3::normalized(
-            transform.apply_vector(tangent.get())?.get(),
-        )?;
+        let along = transform.apply_vector(tangent.get())?.get();
+        let (x, y, z) = (along.x, along.y, along.z);
+        let mut tangent = cadmpeg_ir::units::UnitVector3::normalized(along)?;
         let position = |id: &cadmpeg_ir::ids::VertexId| {
             let vertex = ir.geometry.vertices.iter().find(|v| v.id == *id)?;
             ir.geometry
@@ -113,9 +113,8 @@ pub(crate) fn sample(ir: &cadmpeg_ir::CadIr, id: &str, body: &str) -> Option<Val
                 if !(close(first, end) && close(last, start)) {
                     return None;
                 }
-                let v = tangent.get();
                 tangent = cadmpeg_ir::units::UnitVector3::normalized(
-                    cadmpeg_ir::math::Vector3::new(-v.x, -v.y, -v.z),
+                    cadmpeg_ir::math::Vector3::new(-x, -y, -z),
                 )?;
             }
         }

@@ -1013,6 +1013,7 @@ mod tests {
 
     #[test]
     fn incomplete_direction_keeps_named_refusal() {
+        use super::stated_direction;
         let mut first = constructed_run(
             built(
                 "axis",

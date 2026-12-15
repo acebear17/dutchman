@@ -386,7 +386,7 @@ fn boundary_failure(uses: &[(Value, P, P)], duplicates: usize) -> String {
                 .filter(|(j, _)| *j != i)
                 .flat_map(|(_, (_, c, d))| [c, d])
                 .collect();
-            let count = neighbors.iter().filter(|q| near(**q, *p)).count();
+            let count = neighbors.iter().filter(|q| near(***q, *p)).count();
             degree += count;
             if count == 0 && !near(*a, *b) {
                 unmatched += 1;

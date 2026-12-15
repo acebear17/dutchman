@@ -3305,7 +3305,7 @@ fn no_effect_options_preserve_projected_geometry() {
             json!({"start":lit(json!(0.0)), "end":lit(json!(0.0)), "neutral":"origin", "holes":{"kind":"with_region"}}),
         ),
     ] {
-        let operation = if name == "extrude" {
+        let stated = if name == "extrude" {
             extrude(1, Some(blind(5.0)), new_body())
         } else {
             revolve(1, blind(std::f64::consts::TAU))
@@ -3317,10 +3317,10 @@ fn no_effect_options_preserve_projected_geometry() {
                 None,
             )
         };
-        let mut baseline = make(operation.clone());
+        let mut baseline = make(stated.clone());
         let mut baseline_report = Report::default();
         project(&mut baseline, &mut baseline_report).unwrap();
-        let mut changed = operation.clone();
+        let mut changed = stated.clone();
         changed["value"][option] = value;
         let mut ir = make(changed);
         let mut report = Report::default();
@@ -3331,7 +3331,7 @@ fn no_effect_options_preserve_projected_geometry() {
             .iter()
             .any(|loss| loss.code.as_deref() == Some("design-history/option-ignored")));
 
-        let mut active = operation;
+        let mut active = stated;
         active["value"][option] = match option {
             "outside" => lit(json!(true)),
             "fit" => json!({"outer":lit(json!(1.0)), "inner":lit(json!(0.0))}),
