@@ -637,7 +637,7 @@ impl Sketches<'_> {
                 return Some(json!([{"entity":id,"reversed":hole}]));
             }
         }
-        let ordered = fragments::ring(ring, &curves).ok()?;
+        let ordered = fragments::whole_ring(ring, &curves, hole).ok()?;
         let edges = ordered.as_array()?;
         Some(json!(edges
             .iter()
@@ -1244,6 +1244,24 @@ mod curve_tests {
         assert_eq!(
             unresolved[0]["definition"]["native_kind"],
             "constraint with unresolved activity"
+        );
+    }
+
+    #[test]
+    fn whole_spline_boundaries_keep_every_carrier() {
+        let spline = json!({"degree":2,"knots":[0.,0.,0.,1.,1.,1.],
+            "poles":{"kind":"polynomial","points":[
+                {"u":0.,"v":0.},{"u":1.,"v":2.},{"u":2.,"v":0.}]},"periodic":false});
+        let design = json!({"sketch_entities":[
+            {"id":"a","sketch":"s","definition":{"kind":"free","value":{"kind":"nurbs","value":spline}}},
+            {"id":"b","sketch":"s","definition":{"kind":"free","value":{"kind":"line","value":{
+                "start":{"u":2.,"v":0.},"end":{"u":0.,"v":0.}}}}}
+        ]});
+        let sketches = Sketches::new(&design);
+        let boundary = json!([{"entity":"a"},{"entity":"b"}]);
+        assert_eq!(
+            sketches.whole_boundary("s", &boundary, false),
+            Some(json!([{"entity":"a","reversed":false},{"entity":"b","reversed":false}]))
         );
     }
 
