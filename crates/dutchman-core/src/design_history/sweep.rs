@@ -384,16 +384,35 @@ fn targets(value: &Value) -> Result<Option<Value>, String> {
     let mut bodies = Vec::new();
     let mut seen = BTreeSet::new();
     for pick in picks {
-        if pick.as_object().is_none_or(|p| p.len() != 1) {
+        if pick.as_object().is_none_or(|p| {
+            p.keys()
+                .any(|key| !matches!(key.as_str(), "target" | "resolved"))
+        }) {
             return Err("its sweep target pick qualifiers are not supported yet".into());
         }
         let target = pick
             .get("target")
-            .filter(|t| kind(t) == Some("body"))
             .ok_or("its sweep target pick is not an explicit body")?;
-        let id = payload(target)
-            .as_str()
-            .ok_or("its sweep target body identity is not readable")?;
+        let id = if super::body::topology_target(target, "body") {
+            let resolved = pick
+                .get("resolved")
+                .and_then(Value::as_array)
+                .filter(|rows| rows.len() == 1)
+                .and_then(|rows| rows.first())
+                .filter(|row| kind(row) == Some("body"))
+                .ok_or("its sweep target body identity is not readable")?;
+            payload(resolved).as_str()
+        } else if kind(target) == Some("body") {
+            // Retain the legacy projection form for existing callers.
+            if pick.get("resolved").is_some() {
+                return Err("its sweep target pick qualifiers are not supported yet".into());
+            }
+            payload(target).as_str()
+        } else {
+            return Err("its sweep target pick is not an explicit body".into());
+        }
+        .filter(|id| !id.is_empty())
+        .ok_or("its sweep target body identity is not readable")?;
         if seen.insert(id) {
             bodies.push(id);
         }

@@ -44,7 +44,7 @@ fn projects_source_operands_and_leaves_an_option_map_unread() {
     assert!(row.is_object());
     let mut doc = doc;
     doc["design"]["features"][1]["definition"]["operation"]["value"]["native_options"] =
-        json!({"unknown":true});
+        json!({"synthetic:unknown":{"kind":"bool","value":{"kind":"literal","value":true}}});
     let with_options = operand(&doc).unwrap();
     assert_eq!(with_options, row);
 }
@@ -53,7 +53,8 @@ fn projects_source_operands_and_leaves_an_option_map_unread() {
 fn source_settings_and_malformed_option_maps_stay_refused() {
     let mut doc = document("pitch_height", "left");
     let operation = &mut doc["design"]["features"][1]["definition"]["operation"]["value"];
-    operation["source_settings"] = json!({"unknown":true});
+    operation["source_settings"] =
+        json!({"synthetic:unknown":{"kind":"bool","value":{"kind":"literal","value":true}}});
     assert_eq!(
         operand(&doc).unwrap_err(),
         "helix source_settings are not supported yet"

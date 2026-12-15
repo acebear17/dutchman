@@ -608,7 +608,8 @@ fn replace_faces_uses_the_previous_recorded_state_and_refuses_two_candidates() {
             history(|earlier, nothing| vec![state(1, 1, earlier), state(2, 2, nothing)]);
         let face = input_topology(&unambiguous, &feature_id(2)).unwrap()["faces"][0].clone();
         let faces = json!({"at":{"kind":"input"},"picks":{"kind":"named","value":[{
-            "target":{"kind":"face","value":face}
+            "target":{"kind":"entity","value":{"kind":"generated","value":{
+                "kind":"face","feature":feature_id(1)}}},"resolved":[{"kind":"face","value":face}]
         }]}});
         let mut wire = crate::ir_wire::to_value(&ir).unwrap();
         wire["design"]["features"][1]["definition"]["operation"] = json!({
