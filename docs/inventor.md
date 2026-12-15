@@ -291,3 +291,12 @@ and geometry verification. Native selection records without a mapped profile
 meaning, unread picks, selection rules, contexts, and ambiguous sketch picks remain
 not supported yet, with separate reasons. Face sections still require their input
 topology proof; a face, face loop, or point is not inferred to be a sketch profile.
+
+Sweep Boolean targets preserve explicit, unqualified body picks at the feature input.
+“All bodies” keeps its existing conversion behavior. Pinned, current, and native
+states, unread members, selection rules, native selection records, qualified picks,
+and picks other than explicit bodies remain refused with separate reasons. Cached
+rule results do not prove which bodies a replay should select. A target body must
+have a unique name from an earlier mapped feature. Surface targets remain unsupported;
+explicit solid targets still require SolidCraft 0.44 or newer. Replay and verification
+checks continue to apply.
