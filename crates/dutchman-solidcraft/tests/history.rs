@@ -3242,8 +3242,8 @@ fn one_sided_revolves_follow_the_oriented_axis() {
 fn negative_one_sided_revolves_reverse_the_proven_sweep() {
     let mut emitted = Vec::new();
     for (target, sign) in [
-        ("0.53.0", 1.0),
-        ("0.53.0", -1.0),
+        ("0.60.0", 1.0),
+        ("0.60.0", -1.0),
         ("0.63.0", 1.0),
         ("0.63.0", -1.0),
     ] {
@@ -3277,11 +3277,11 @@ fn negative_one_sided_revolves_reverse_the_proven_sweep() {
     let (_, report) = convert(
         &model,
         &SolidCraftWriter::new()
-            .target_version(Some("0.52.0".parse().unwrap()))
+            .target_version(Some("0.59.0".parse().unwrap()))
             .verification(Verification::Off),
     );
     assert!(
-        history_line(&report).contains("before SolidCraft 0.53.0"),
+        history_line(&report).contains("before SolidCraft 0.60.0"),
         "{report:?}"
     );
 }
