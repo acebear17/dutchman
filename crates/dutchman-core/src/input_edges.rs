@@ -118,8 +118,33 @@ pub(crate) fn sample(ir: &cadmpeg_ir::CadIr, id: &str, body: &str) -> Option<Val
                 )?;
             }
         }
-        let sample = json!({"edge": id, "interior": placed(interior)?, "tangent": tangent,
+        let mut sample = json!({"edge": id, "interior": placed(interior)?, "tangent": tangent,
             "curve_kind": kind, "faces": [], "supports": [], "start": start, "end": end});
+        if kind == "circle" {
+            let mut carrier = serde_json::to_value(curve.geometry.solved()?).ok()?;
+            // Retain the analytic carrier in the same world coordinates as the samples.
+            // A seam and antipode alone do not prove the source was a circle.
+            if carrier.get("kind").and_then(Value::as_str) == Some("circle") {
+                for field in ["center", "axis", "ref_direction"] {
+                    let v = carrier.get(field)?;
+                    let x = v.get("x")?.as_f64()?;
+                    let y = v.get("y")?.as_f64()?;
+                    let z = v.get("z")?.as_f64()?;
+                    carrier[field] = if field == "center" {
+                        serde_json::to_value(
+                            transform.apply_point(cadmpeg_ir::math::Point3::new(x, y, z))?,
+                        )
+                        .ok()?
+                    } else {
+                        serde_json::to_value(
+                            transform.apply_vector(cadmpeg_ir::math::Vector3::new(x, y, z))?,
+                        )
+                        .ok()?
+                    };
+                }
+                sample["carrier"] = json!({"curve":carrier,"range":[a,b]});
+            }
+        }
         ctx.finish_session().ok()?;
         Some(sample)
     }))
@@ -306,6 +331,21 @@ mod curved_tests {
             ir.geometry.edges[0].id.as_str(),
             ir.geometry.bodies[0].id.as_str(),
         )
+    }
+
+    #[test]
+    fn closed_circle_samples_retain_the_analytic_carrier() {
+        let circle = json!({"kind":"circle","center":point(0.,0.),
+            "axis":{"x":0.,"y":0.,"z":1.},"ref_direction":point(1.,0.),"radius":4.});
+        let range = json!([0., std::f64::consts::TAU]);
+        let ir = model(
+            circle.clone(),
+            range.clone(),
+            [point(4., 0.), point(4., 0.)],
+        );
+        let sample = sampled(&ir).unwrap();
+        assert_eq!(sample["carrier"]["curve"], circle);
+        assert_eq!(sample["carrier"]["range"], range);
     }
 
     #[test]
