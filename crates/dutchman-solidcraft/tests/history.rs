@@ -30408,7 +30408,7 @@ fn sweep_targets_survive_normal_conversion_and_scope_replay() {
         let model = targeted_sweep(operation);
         let writer = SolidCraftWriter::new()
             .verification(Verification::Off)
-            .target_version(Some("0.52.0".parse().unwrap()));
+            .target_version(Some("0.60.0".parse().unwrap()));
         let (document, report) = convert(&model, &writer);
         let sweep = document["features"]
             .as_array()
@@ -30443,9 +30443,9 @@ fn sweep_targets_refuse_older_writers_and_unnamed_bodies() {
     let model = targeted_sweep("cut");
     let writer = SolidCraftWriter::new()
         .verification(Verification::Off)
-        .target_version(Some("0.43.0".parse().unwrap()));
+        .target_version(Some("0.59.0".parse().unwrap()));
     let (document, report) = convert(&model, &writer);
-    assert!(history_line(&report).contains("its sweep targets need SolidCraft 0.44 or newer"));
+    assert!(history_line(&report).contains("its sweep targets need SolidCraft 0.60 or newer"));
     assert!(!document["features"]
         .as_array()
         .unwrap()

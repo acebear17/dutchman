@@ -175,8 +175,8 @@ pub(crate) fn map(feature: &Value, definition: &Value, ctx: &mut Context) -> Res
         if surface {
             return Err("its surface sweep targets are not supported yet".into());
         }
-        if !crate::VersionGate::ScopedBodies.supported(ctx.target_version) {
-            return Err("its sweep targets need SolidCraft 0.44 or newer; choose a newer target to keep this feature editable".into());
+        if ctx.target_version < crate::SolidCraftVersion::V0_60_0 {
+            return Err("its sweep targets need SolidCraft 0.60 or newer; choose a newer target to keep this feature editable".into());
         }
         extra.insert(
             "targets".into(),
