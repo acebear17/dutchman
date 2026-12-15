@@ -30394,7 +30394,7 @@ fn targeted_sweep(operation: &str) -> Model {
         .find(|f| f["name"] == "Scoped sweep")
         .unwrap();
     feature["definition"]["operation"]["value"]["output"]["boolean"]["targets"] = json!({"kind":"selected","at":{"kind":"input"},"picks":{"kind":"named","value":[
-            {"target":{"kind":"body","value":"synthetic:cube:body#0"}}]}});
+            {"target":{"kind":"entity","value":{"kind":"generated","value":{"kind":"body","feature":"f3d:model:feature#2","index":0}}},"resolved":[{"kind":"body","value":"synthetic:cube:body#0"}]}]}});
     Model {
         ir: dutchman_core::ir_wire::from_value(document).unwrap(),
         ..base

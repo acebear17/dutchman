@@ -529,24 +529,31 @@ mod tests {
     }
 }
 
-/// Explicit captured B-reps consumed by a feature state its input, not its output.
+/// Captured B-reps state either a consumer's input or a producer's independent tool result.
 pub(super) fn consumed_captures(wire: &mut Value, source: &Value) {
-    let mut groups: BTreeMap<String, Vec<Value>> = BTreeMap::new();
-    for capture in source
+    let mut groups: BTreeMap<(String, bool, usize), Vec<Value>> = BTreeMap::new();
+    for (capture_index, capture) in source
         .pointer("/model/history_bodies")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
+        .enumerate()
     {
-        if let Some(consumer) = capture["consumed_by"].as_str() {
-            groups
-                .entry(consumer.to_owned())
-                .or_default()
-                .push(capture["topology"].clone());
+        for (key, tool) in [("consumed_by", false), ("produced_by", true)] {
+            if let Some(feature) = capture[key].as_str() {
+                groups
+                    .entry((
+                        feature.to_owned(),
+                        tool,
+                        if tool { capture_index } else { 0 },
+                    ))
+                    .or_default()
+                    .push(capture["topology"].clone());
+            }
         }
     }
     let mut evaluations = rows(&wire["design"], "evaluations");
-    for (consumer, captures) in groups {
+    for ((consumer, tool, capture_index), captures) in groups {
         let Some(container) = wire["design"]["containers"]
             .as_array()
             .into_iter()
@@ -616,11 +623,30 @@ pub(super) fn consumed_captures(wire: &mut Value, source: &Value) {
         } else {
             json!({"kind":"after","value":members[at-1]})
         };
-        let of = json!({"kind":"state","value":position});
-        let evaluation_id = format!("test:consumed:evaluation#{}", consumer.replace('#', "_"));
+        let of = if tool {
+            json!({"kind":"tool","value":consumer})
+        } else {
+            json!({"kind":"state","value":position})
+        };
+        let identity = consumer.replace('#', "_");
+        let evaluation_id = if tool {
+            format!("test:produced:evaluation#{identity}_{capture_index}")
+        } else {
+            format!("test:consumed:evaluation#{identity}")
+        };
         evaluations.retain(|evaluation| {
-            evaluation["id"] != evaluation_id
-                && (evaluation["scope"] != scope["definition"] || evaluation["of"] != of)
+            if tool {
+                evaluation["id"] != evaluation_id
+                    && !(evaluation["scope"] == scope["definition"]
+                        && evaluation["of"] == of
+                        && (evaluation["id"]
+                            .as_str()
+                            .is_some_and(|id| id.starts_with("test:legacy-output-"))
+                            || evaluation.get("native_ref").is_some()))
+            } else {
+                evaluation["id"] != evaluation_id
+                    && (evaluation["scope"] != scope["definition"] || evaluation["of"] != of)
+            }
         });
         evaluations.push(json!({"id":evaluation_id,
             "scope":scope["definition"],"of":of,"status":"current",
@@ -632,6 +658,32 @@ pub(super) fn consumed_captures(wire: &mut Value, source: &Value) {
 #[cfg(test)]
 mod consumed_capture_tests {
     use super::*;
+
+    #[test]
+    fn produced_captures_keep_independent_tool_evaluations() {
+        let producer = "test:design:feature#base";
+        let scope = "test:design:product-definition#1";
+        let container = "test:design:container#1";
+        let mut wire = json!({"design":{
+            "containers":[{"kind":"ordered","value":{"id":container,"members":[{"kind":"feature","value":producer}]}}],
+            "scopes":[{"definition":scope,"roots":[container]}],"evaluations":[]}});
+        let capture = |id: &str| {
+            json!({"produced_by":producer,
+            "topology":{"body":{"id":id,"kind":"solid"}}})
+        };
+        let source = json!({"model":{"history_bodies":[
+            capture("test:geometry:body#a"),capture("test:geometry:body#b")]}});
+        consumed_captures(&mut wire, &source);
+        let evaluations = wire["design"]["evaluations"].clone();
+        assert_eq!(evaluations.as_array().unwrap().len(), 2);
+        for evaluation in evaluations.as_array().unwrap() {
+            assert_eq!(evaluation["of"], json!({"kind":"tool","value":producer}));
+            let _: cadmpeg_ir::design::evaluation::Evaluation =
+                serde_json::from_value(evaluation.clone()).unwrap();
+        }
+        consumed_captures(&mut wire, &source);
+        assert_eq!(wire["design"]["evaluations"], evaluations);
+    }
 
     #[test]
     fn consumed_snapshots_keep_distinct_bodies_before_the_consumer() {

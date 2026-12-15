@@ -1310,9 +1310,12 @@ fn extrude(value: &Value) -> Option<Value> {
         return None;
     }
     let selected = swept_profile(&value["profile"])?;
-    let reversed = match value["direction"]["kind"].as_str()? {
-        "profile_normal" => false,
-        "reversed_profile_normal" => true,
+    let direction = match value["direction"]["kind"].as_str()? {
+        "profile_normal" => json!({"kind":"profile_normal","reversed":lit(json!(false))}),
+        "reversed_profile_normal" => json!({"kind":"profile_normal","reversed":lit(json!(true))}),
+        "explicit" => {
+            json!({"kind":"along","direction":resolved(value["direction"]["vector"].clone())})
+        }
         _ => return None,
     };
     let origin = match value["start"]["kind"].as_str()? {
@@ -1344,7 +1347,7 @@ fn extrude(value: &Value) -> Option<Value> {
     let output = output(&value["op"], value["solid"].as_bool().or(Some(true)))?;
     let mut operation = json!({"kind": "extrude", "value": {
         "profile": selected,
-        "direction": {"kind": "profile_normal", "reversed": lit(json!(reversed))},
+        "direction": direction,
         "origin": origin, "span": span, "output": output,
         "native_options": {}, "source_settings": {}}});
     if let Some(outside) = value.get("outside") {
