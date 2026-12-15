@@ -432,9 +432,11 @@ fn to_design(wire: &mut Value) {
                 && wire["model"].get(arena) == original["model"].get(arena)
         })
     };
-    let mut keep_features = unchanged("features");
     let keep_sketches = unchanged("sketches");
     let keep_entities = unchanged("sketch_entities");
+    // Sketch edits can change the operands of otherwise unchanged features.
+    // Do not restore their old definitions at the end of this translation.
+    let mut keep_features = unchanged("features") && keep_sketches && keep_entities;
     let keep_parameters = unchanged("parameters");
     let Some(model) = wire.get_mut("model").and_then(Value::as_object_mut) else {
         return;

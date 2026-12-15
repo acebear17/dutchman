@@ -29576,6 +29576,35 @@ fn cylindrical_draft(flipped: bool) -> Model {
 }
 
 #[test]
+fn sketch_only_edits_refresh_the_unchanged_extrusions_profile() {
+    let mut model = cube_with_history(10.0, whole_sketch(), None);
+    let mut wire = dutchman_core::ir_wire::to_value(&model.ir).unwrap();
+    let features = wire["model"]["features"].clone();
+    wire["model"]["sketch_constraints"] = json!([]);
+    wire["model"]["sketch_entities"] = json!([circle(1, [5.0, 5.0], 3.0)]);
+    wire["model"]["sketches"][0]["profiles"] =
+        json!([[{"entity":"f3d:model:sketch-entity#1","reversed":false}]]);
+    assert_eq!(wire["model"]["features"], features);
+    model.ir = common::legacy::from_value(wire).unwrap();
+    let (document, report) = convert(
+        &model,
+        &SolidCraftWriter::new().verification(Verification::Off),
+    );
+    assert!(
+        history_line(&report).starts_with("2 of 2 features rebuilt"),
+        "{report:?}"
+    );
+    assert_eq!(
+        document["features"][0]["sketch"]["curves"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(document["features"][1]["type"], "extrude");
+}
+
+#[test]
 fn cylindrical_drafts_select_the_wall_and_write_both_taper_directions() {
     for flipped in [false, true] {
         let (document, report) = convert(&cylindrical_draft(flipped), &draft_writer());
