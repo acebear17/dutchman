@@ -7577,7 +7577,7 @@ fn body_patterns_use_names_assigned_by_earlier_features() {
 fn body_patterns_resolve_generated_and_input_state_seeds() {
     let linear = json!({"kind": "linear", "direction": {"x": 1.0, "y": 0.0, "z": 0.0}, "spacing": 20.0, "count": 3, "omitted_instances": [], "symmetric": false});
     let generated = json!({"kind": "generated", "value": {
-        "bodies": [{"feature": "f3d:model:feature#2", "local_id": "cube"}], "native": "selection"}});
+        "bodies": [{"feature": "f3d:model:feature#2", "local_id": "synthetic:cube:body#0"}], "native": "selection"}});
     let historical = json!({"kind": "historical", "value": {
         "state": "synthetic:history-input:state#0", "bodies": ["synthetic:history-input:body#0"],
         "native": "selection"}});
@@ -7609,7 +7609,7 @@ fn body_patterns_resolve_generated_and_input_state_seeds() {
         let mut wire = dutchman_core::ir_wire::to_value(&model.ir).unwrap();
         wire["model"]["feature_result_topologies"] = json!([{
             "id": "synthetic:history-result:state#0", "output_of": "f3d:model:feature#2",
-            "members": [{"kind": "body", "id": "cube"}]}]);
+            "members": [{"kind": "body", "id": "synthetic:cube:body#0"}]}]);
         wire["model"]["feature_input_topologies"] = json!([{
             "id": "synthetic:history-input:state#0", "input_of": "f3d:model:feature#3",
             "bodies": state_bodies, "faces": [], "edges": [], "vertices": [],
@@ -15230,6 +15230,10 @@ fn body_mirrors_select_named_bodies_and_keep_the_plane() {
 }
 
 fn combined_spheres(operation: &str, keep_tools: bool) -> Model {
+    combined_spheres_fixture(operation, keep_tools).0
+}
+
+fn combined_spheres_fixture(operation: &str, keep_tools: bool) -> (Model, Value) {
     let base = primitive_history(sphere());
     let mut wire = dutchman_core::ir_wire::to_value(&base.ir).unwrap();
     let model = &mut wire["geometry"];
@@ -15253,10 +15257,13 @@ fn combined_spheres(operation: &str, keep_tools: bool) -> Model {
         json!({"id": "f3d:model:feature#3", "ordinal": 1, "name": "Tool ball", "suppressed": false, "outputs": ["synthetic:tool:body#0"], "definition": {"kind": "operation", "value": sphere}, "dependencies": [], "source_properties": {}, "source_content": []}),
         json!({"id": "f3d:model:feature#4", "ordinal": 2, "name": "Boolean", "suppressed": false, "definition": {"kind": "operation", "value": {"kind": "combine", "value": {"operands": {"target": cube_body(), "tools": {"kind": "bodies", "value": ["synthetic:tool:body#0"]}}, "op": operation, "keep_tools": keep_tools, "destination": "target_component"}}}, "dependencies": [], "source_properties": {}, "source_content": [], "outputs": []}),
     ]);
-    Model {
-        ir: common::legacy::from_str(&wire.to_string()).unwrap(),
-        ..base
-    }
+    (
+        Model {
+            ir: common::legacy::from_str(&wire.to_string()).unwrap(),
+            ..base
+        },
+        wire,
+    )
 }
 
 /// The example cube split by a datum plane at `x` across X, then `after` (if any). The split's
@@ -16107,8 +16114,7 @@ fn booleans_map_target_tools_operation_and_retention() {
 
 #[test]
 fn a_boolean_whose_operands_keep_a_native_member_per_body_maps_those_bodies() {
-    let mut model = combined_spheres("cut", false);
-    let mut wire = dutchman_core::ir_wire::to_value(&model.ir).unwrap();
+    let (mut model, mut wire) = combined_spheres_fixture("cut", false);
     let boolean = wire["model"]["features"]
         .as_array_mut()
         .unwrap()
@@ -16134,8 +16140,7 @@ fn a_boolean_whose_operands_keep_a_native_member_per_body_maps_those_bodies() {
 
 #[test]
 fn a_boolean_referencing_a_removed_tool_reports_a_history_blocker() {
-    let mut model = combined_spheres("cut", false);
-    let mut wire = dutchman_core::ir_wire::to_value(&model.ir).unwrap();
+    let (mut model, mut wire) = combined_spheres_fixture("cut", false);
     // Match core's consumed-body filtering: preserve history, remove the tool's topology.
     for (arena, values) in wire["geometry"].as_object_mut().unwrap() {
         if arena == "features" {
@@ -25004,8 +25009,7 @@ fn scoped_extrudes_are_confirmed_against_source_bodies() {
 /// Remove the synthetic tool from final geometry, optionally keeping its historical
 /// topology under the producer's identity. No native files are used.
 fn consumed_boolean_tool(history_producer: Option<&str>) -> Model {
-    let mut model = combined_spheres("cut", false);
-    let mut wire = dutchman_core::ir_wire::to_value(&model.ir).unwrap();
+    let (mut model, mut wire) = combined_spheres_fixture("cut", false);
     let mut topology = serde_json::Map::new();
     for (arena, rows) in wire["geometry"].as_object_mut().unwrap() {
         if let Some(rows) = rows.as_array_mut() {
@@ -25099,6 +25103,14 @@ fn unproved_consumed_boolean_tools_remain_blocked_on_every_target() {
         if proof == "ambiguous bodies" {
             let mut other = wire["model"]["history_bodies"][0].clone();
             other["id"] = json!("synthetic:history-body:tool#1");
+            // Design snapshots key bodies by identity, so a second candidate
+            // needs its own B-rep rather than a duplicate wrapper.
+            other["topology"] = serde_json::from_str::<Value>(
+                &serde_json::to_string(&other["topology"])
+                    .unwrap()
+                    .replace("synthetic:tool:", "synthetic:alternative:"),
+            )
+            .unwrap();
             wire["model"]["history_bodies"]
                 .as_array_mut()
                 .unwrap()
@@ -26692,8 +26704,7 @@ fn copying_body_moves_keep_the_source_and_name_the_copy() {
 
 #[test]
 fn body_moves_rebuild_from_a_captured_base_with_two_identity_aliases() {
-    let base = based_cube_changed_later(true);
-    let mut wire = dutchman_core::ir_wire::to_value(&base.ir).unwrap();
+    let (base, mut wire) = based_cube_changed_later_fixture(true);
     wire["model"]["features"]
         .as_array_mut()
         .unwrap()
@@ -28452,6 +28463,7 @@ fn split_face_history_refuses_old_targets_and_missing_input_geometry() {
     );
     let mut wire = dutchman_core::ir_wire::to_value(&model.ir).unwrap();
     wire["model"]["feature_input_topologies"][0]["edge_geometry"] = json!([]);
+    wire["model"]["feature_input_topologies"][0]["face_geometry"] = json!([]);
     let changed = Model {
         ir: common::legacy::from_str(&wire.to_string()).unwrap(),
         ..model
