@@ -613,7 +613,7 @@ fn replace_faces_uses_the_previous_recorded_state_and_refuses_two_candidates() {
         }]}});
         let mut wire = crate::ir_wire::to_value(&ir).unwrap();
         wire["design"]["features"][1]["definition"]["operation"] = json!({
-            "kind":"replace_faces","value":{"faces":faces,"replacement":faces}
+            "kind":"replace_faces","value":{"faces":faces,"replacement":faces,"native_options":{},"source_settings":{}}
         });
         ir = crate::ir_wire::from_value(wire).unwrap();
         let mut report = crate::Report::default();
