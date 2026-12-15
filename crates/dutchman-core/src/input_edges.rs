@@ -103,7 +103,8 @@ pub(crate) fn sample(ir: &cadmpeg_ir::CadIr, id: &str, body: &str) -> Option<Val
                 placed(cadmpeg_ir::eval::decode::curve_point(&ctx, &curve.geometry, a).ok()?)?;
             let last =
                 placed(cadmpeg_ir::eval::decode::curve_point(&ctx, &curve.geometry, b).ok()?)?;
-            let close = |a: cadmpeg_ir::math::Point3, b: cadmpeg_ir::math::Point3| {
+            let close = |a: cadmpeg_ir::units::FinitePoint3, b: cadmpeg_ir::units::FinitePoint3| {
+                let (a, b) = (a.get(), b.get());
                 (a.x - b.x).abs() <= END_MM
                     && (a.y - b.y).abs() <= END_MM
                     && (a.z - b.z).abs() <= END_MM
@@ -113,7 +114,9 @@ pub(crate) fn sample(ir: &cadmpeg_ir::CadIr, id: &str, body: &str) -> Option<Val
                     return None;
                 }
                 let v = tangent.get();
-                tangent = cadmpeg_ir::units::UnitVector3::normalized(-v)?;
+                tangent = cadmpeg_ir::units::UnitVector3::normalized(
+                    cadmpeg_ir::math::Vector3::new(-v.x, -v.y, -v.z),
+                )?;
             }
         }
         let sample = json!({"edge": id, "interior": placed(interior)?, "tangent": tangent,
