@@ -259,7 +259,7 @@ pub(crate) fn history_design(
         history.face_looks.clear();
     }
     let mut features = history.features.clone();
-    strip_internal_keys(&mut features);
+    strip_outside_marks(&mut features);
     if hidden {
         // The visible Import is the part; the hidden copy builds no second body.
         crate::history::suppress_bodies(&mut features);
@@ -1105,30 +1105,24 @@ mod history_tests {
     }
 }
 
-/// Pending proof metadata belongs to the writer, including in evaluation-only designs.
-fn strip_internal_keys(features: &mut [Value]) {
-    fn strip(value: &mut Value) {
-        match value {
-            Value::Object(fields) => {
-                fields.retain(|key, _| !key.starts_with('_'));
-                for child in fields.values_mut() {
-                    strip(child);
-                }
-            }
-            Value::Array(rows) => rows.iter_mut().for_each(strip),
-            _ => {}
-        }
+/// The marks an unproved outside cut carries are for the writer's own check, so no design has them.
+fn strip_outside_marks(features: &mut [Value]) {
+    for fields in features.iter_mut().filter_map(Value::as_object_mut) {
+        fields.remove(crate::history::OUTSIDE_BOUNDS);
+        fields.remove(crate::history::OUTSIDE_TARGETS);
     }
-    features.iter_mut().for_each(strip);
 }
 
 #[cfg(test)]
-mod internal_key_tests {
+mod outside_mark_tests {
     #[test]
-    fn checked_features_have_no_internal_keys() {
+    fn designs_carry_no_outside_marks_and_keep_linked_data() {
         let mut features = vec![serde_json::json!({"_outside_bounds": {},
-            "nested": [{"_shape_result": true, "id": 1}]})];
-        super::strip_internal_keys(&mut features);
-        assert_eq!(features, vec![serde_json::json!({"nested": [{"id": 1}]})]);
+            "_outside_targets": [], "_linked_design": {"hex": "00"}, "id": 1})];
+        super::strip_outside_marks(&mut features);
+        assert_eq!(
+            features,
+            vec![serde_json::json!({"_linked_design": {"hex": "00"}, "id": 1})]
+        );
     }
 }

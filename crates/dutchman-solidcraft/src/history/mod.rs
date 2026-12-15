@@ -47,6 +47,7 @@ mod thin;
 mod thread;
 mod wire;
 
+pub(crate) use extrude::{OUTSIDE_BOUNDS, OUTSIDE_TARGETS};
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -3378,8 +3379,8 @@ pub(crate) fn prove_blends(
             }
         }
         if let Some(fields) = history.features.get_mut(at).and_then(Value::as_object_mut) {
-            fields.remove("_outside_bounds");
-            fields.remove("_outside_targets");
+            fields.remove(extrude::OUTSIDE_BOUNDS);
+            fields.remove(extrude::OUTSIDE_TARGETS);
         }
         let result_proof = history
             .features

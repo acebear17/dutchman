@@ -323,7 +323,7 @@ Without a recorded result, an inconclusive final comparison can instead be prove
 replaying the input: every measured body's box must lie strictly inside the rectangle
 in the sketch frame, with at least the profile positional tolerance of clearance.
 This proof requires all input bodies to be targets and a clean replay through the cut.
-A differing recorded result still refuses the cut. All replays share the check budget.
+A differing recorded result still refuses the cut.
 Unresolved profiles, missing bounds, and results not proved receive separate reasons;
 Dutchman keeps the original geometry. The result-proof message keeps its opening text,
 then names the failed check: verification unavailable, no recorded result body at that
