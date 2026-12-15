@@ -6275,6 +6275,9 @@ fn reg_query(_: &str, _: &str, _: &str) -> Option<String> {
     None
 }
 
+pub(crate) const OUTSIDE_TOO_SMALL: &str =
+    "the outside cut region is too small for a measured input body";
+
 /// An estimated outside-cut rectangle is sufficient only when it encloses every
 /// measured input box, with the same positional clearance as profile proofs.
 pub(crate) fn outside_contained(
@@ -6283,19 +6286,23 @@ pub(crate) fn outside_contained(
     bodies: Option<&[Placed]>,
     names: Option<&[String]>,
 ) -> Result<(), String> {
-    let refused = "the cut's region could not be shown to cover the whole body";
-    let bodies = bodies.filter(|bodies| !bodies.is_empty()).ok_or(refused)?;
+    let refused = "the outside cut region has no finite bounds";
+    let unmeasured = "the outside cut has no measured input body";
+    let mismatch = "the outside cut's body names do not match its targets";
+    let bodies = bodies
+        .filter(|bodies| !bodies.is_empty())
+        .ok_or(unmeasured)?;
     if let Some(targets) = targets {
-        let targets = targets.as_array().ok_or(refused)?;
+        let targets = targets.as_array().ok_or(mismatch)?;
         let names = names
             .filter(|names| names.len() == bodies.len())
-            .ok_or(refused)?;
+            .ok_or(mismatch)?;
         if names.iter().any(|name| {
             !targets
                 .iter()
                 .any(|target| target.as_str() == Some(name.as_str()))
         }) {
-            return Err(refused.to_owned());
+            return Err(mismatch.to_owned());
         }
     }
     let vector = |key: &str| -> Result<[f64; 3], String> {
@@ -6309,15 +6316,33 @@ pub(crate) fn outside_contained(
         .map_err(|_| refused.to_owned())?;
     let high: [f64; 2] = serde_json::from_value(bounds.get("high").cloned().ok_or(refused)?)
         .map_err(|_| refused.to_owned())?;
+    if origin
+        .iter()
+        .chain(&x)
+        .chain(&y)
+        .chain(&low)
+        .chain(&high)
+        .any(|v| !v.is_finite())
+    {
+        return Err(refused.to_owned());
+    }
+    // Missing measurements outrank an undersized region on another body.
     for body in bodies {
-        let center = body
-            .center
-            .ok_or("a replayed input body has no measured center")?;
-        let lengths = body
-            .lengths
-            .ok_or("a replayed input body has no measured box")?;
-        if lengths.iter().any(|v| !v.is_finite() || *v < 0.0) {
-            return Err(refused.to_owned());
+        let center = body.center.ok_or(unmeasured)?;
+        let lengths = body.lengths.ok_or(unmeasured)?;
+        if center.iter().any(|v| !v.is_finite())
+            || lengths.iter().any(|v| !v.is_finite() || *v < 0.0)
+        {
+            return Err(unmeasured.to_owned());
+        }
+    }
+    for body in bodies {
+        let center = body.center.ok_or(unmeasured)?;
+        let lengths = body.lengths.ok_or(unmeasured)?;
+        if center.iter().any(|v| !v.is_finite())
+            || lengths.iter().any(|v| !v.is_finite() || *v < 0.0)
+        {
+            return Err(unmeasured.to_owned());
         }
         for sx in [-0.5, 0.5] {
             for sy in [-0.5, 0.5] {
@@ -6340,7 +6365,7 @@ pub(crate) fn outside_contained(
                             || projected - lo < margin
                             || hi - projected < margin
                         {
-                            return Err(refused.to_owned());
+                            return Err(OUTSIDE_TOO_SMALL.to_owned());
                         }
                     }
                 }
@@ -6378,7 +6403,14 @@ mod outside_containment_tests {
             center: Some([4.5, 0.0, 0.0]),
             ..body
         };
-        assert!(outside_contained(&bounds, None, Some(&[outside]), None).is_err());
+        assert_eq!(
+            outside_contained(&bounds, None, Some(&[outside]), None),
+            Err(OUTSIDE_TOO_SMALL.to_owned())
+        );
+        assert_eq!(
+            outside_contained(&bounds, None, None, None),
+            Err("the outside cut has no measured input body".to_owned())
+        );
         let unmeasured = Placed {
             lengths: None,
             ..body

@@ -387,3 +387,9 @@ all carriers state the same plane and orientation. Split trims do not require
 a reconstructed boundary for this plane-only use. Missing carriers, curved
 surfaces, different heights, and opposite orientations remain refused. The
 existing replay, verification, and SolidCraft target-version checks still apply.
+
+Outside cuts that need an enclosure proof report separately when there is no measured
+input body, when body names do not match the targets, or when the region is too small
+for a measured input body. A region that is too small is rebuilt from the measured
+input boxes with the existing margin and size limits, then checked again. This can
+retain consecutive outside cuts; all other result and replay checks still apply.

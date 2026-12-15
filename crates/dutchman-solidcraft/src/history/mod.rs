@@ -47,7 +47,7 @@ mod thin;
 mod thread;
 mod wire;
 
-pub(crate) use extrude::{OUTSIDE_BOUNDS, OUTSIDE_TARGETS};
+pub(crate) use extrude::{rebuild_outside, OUTSIDE_BOUNDS, OUTSIDE_TARGETS};
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -3041,7 +3041,7 @@ pub(crate) fn prove_blends(
     mapping: &mut Mapping,
     mut replay: impl FnMut(&History, &[u64], bool) -> Replayed,
     mut measure: impl FnMut(&History, std::time::Duration) -> infer::Fit,
-    mut result: impl FnMut(&History, u64, bool, bool) -> Result<infer::Fit, String>,
+    mut result: impl FnMut(&mut History, u64, bool, bool) -> Result<infer::Fit, String>,
 ) {
     let Ok(history) = &mut mapping.result else {
         return;
@@ -3351,8 +3351,9 @@ pub(crate) fn prove_blends(
                     .get(at)
                     .and_then(|f| f.get("id"))
                     .and_then(Value::as_u64);
+                let final_result = final_state && history.stop.is_none();
                 let fit = id
-                    .map(|id| result(history, id, final_state && history.stop.is_none(), outside))
+                    .map(|id| result(history, id, final_result, outside))
                     .unwrap_or_else(|| Err("the mapped cut has no feature identifier".to_owned()));
                 let why = if outside {
                     match fit {
