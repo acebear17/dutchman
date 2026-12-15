@@ -30474,7 +30474,8 @@ fn sheet_option_maps_require_a_matching_rebuild() {
         let mut wire = serde_json::to_value(&model.ir).unwrap();
         let sheet = &mut wire["design"]["features"][0]["definition"]["operation"]["value"];
         sheet["native_options"] = json!({});
-        sheet[map] = json!({"test:option": {"kind": "integer", "value": {"kind": "literal", "value": 1}}});
+        sheet[map] =
+            json!({"test:option": {"kind": "integer", "value": {"kind": "literal", "value": 1}}});
         model.ir = dutchman_core::ir_wire::from_value(wire).unwrap();
         for difference in [false, true] {
             let writer = if difference {

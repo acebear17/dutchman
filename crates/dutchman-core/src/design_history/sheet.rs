@@ -196,9 +196,7 @@ fn operation(
 ) -> Result<Value, String> {
     super::ops::refuse_stated(sheet, &["kind", "native_options", "source_settings"], &[])?;
     for key in ["native_options", "source_settings"] {
-        if checked_construction(sheet)
-            && sheet.get(key).is_some_and(Value::is_object)
-        {
+        if checked_construction(sheet) && sheet.get(key).is_some_and(Value::is_object) {
             continue;
         }
         if sheet
@@ -493,9 +491,7 @@ fn profile(value: &Value) -> Result<Value, String> {
 fn flange(sheet: &Value, feature: &str, plan: &Plan, binder: &Binder<'_>) -> Result<Value, String> {
     super::ops::refuse_stated(sheet, &["kind", "native_options", "source_settings"], &[])?;
     for key in ["native_options", "source_settings"] {
-        if checked_construction(sheet)
-            && sheet.get(key).is_some_and(Value::is_object)
-        {
+        if checked_construction(sheet) && sheet.get(key).is_some_and(Value::is_object) {
             continue;
         }
         if sheet
