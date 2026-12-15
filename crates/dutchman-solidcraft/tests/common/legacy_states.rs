@@ -209,18 +209,7 @@ pub(super) fn translate(wire: &mut Value, inputs: Value) {
             let shape = geometry
                 .as_ref()
                 .and_then(|f| f.get("surface").filter(|s| !s.is_null()).cloned())
-                .or_else(|| {
-                    rows(&wire["geometry"], "faces")
-                        .iter()
-                        .find(|f| f["id"] == face)
-                        .and_then(|f| {
-                            rows(&wire["geometry"], "surfaces")
-                                .into_iter()
-                                .find(|s| s["id"] == f["surface"])
-                        })
-                        .map(|s| s["geometry"]["value"].clone())
-                });
-            let shape = shape.or_else(|| infer_surface(wire, input, &face));
+                .or_else(|| infer_surface(wire, input, &face));
             let Some(shape) = shape else { continue };
             let coedges = boundaries.remove(name).unwrap_or_default();
             records["surfaces"]
@@ -288,6 +277,37 @@ fn infer_surface(wire: &Value, input: &Value, face: &Value) -> Option<Value> {
         .iter()
         .flat_map(|s| [point(&s["start"]), point(&s["interior"]), point(&s["end"])])
         .collect();
+    if points.is_empty() {
+        return None;
+    }
+    // Two coaxial circular rims state a cylinder, not a nearby final-body plane.
+    let circles: Vec<_> = samples
+        .iter()
+        .map(|s| carrier(s).0)
+        .filter(|c| c["kind"] == "circle")
+        .collect();
+    if let [a, b] = circles.as_slice() {
+        let axis = point(&a["axis"]);
+        let delta = sub(point(&b["center"]), point(&a["center"]));
+        let on_cylinder = a["radius"].as_f64().is_some_and(|radius| {
+            points.iter().all(|p| {
+                let radial = cross(sub(*p, point(&a["center"])), axis);
+                (dot(radial, radial).sqrt() - radius).abs() < 1e-7
+            })
+        });
+        if on_cylinder
+            && a["radius"] == b["radius"]
+            && dot(delta, delta) > 1e-12
+            && dot(cross(delta, axis), cross(delta, axis)) < 1e-12
+            && dot(
+                cross(axis, point(&b["axis"])),
+                cross(axis, point(&b["axis"])),
+            ) < 1e-12
+        {
+            return Some(json!({"kind":"cylinder", "origin":a["center"],
+                "axis":a["axis"], "ref_direction":a["ref_direction"], "radius":a["radius"]}));
+        }
+    }
     rows(&wire["geometry"], "surfaces")
         .into_iter()
         .filter_map(|s| {
@@ -304,6 +324,7 @@ fn infer_surface(wire: &Value, input: &Value, face: &Value) -> Option<Value> {
             Some((error, g))
         })
         .min_by(|a, b| a.0.total_cmp(&b.0))
+        .filter(|(error, _)| *error < 1e-7)
         .map(|(_, g)| g)
 }
 
@@ -378,7 +399,7 @@ pub(super) fn qualify(wire: &mut Value) {
             }
             Value::Object(o) => {
                 for (k, v) in o {
-                    if !["name", "native", "codec"].contains(&k.as_str()) {
+                    if !["name", "native", "codec", "kind"].contains(&k.as_str()) {
                         visit(v, labels);
                     }
                 }
@@ -392,6 +413,34 @@ pub(super) fn qualify(wire: &mut Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn historical_labels_do_not_rename_rollback_kinds() {
+        let mut wire = json!({"model":{"feature_input_topologies":[{"faces":["end"]}]},
+            "design":{"containers":[{"value":{"rollback":{"kind":"end"}}}]}});
+        qualify(&mut wire);
+        assert_eq!(
+            wire["design"]["containers"][0]["value"]["rollback"]["kind"],
+            "end"
+        );
+        assert_eq!(
+            wire["model"]["feature_input_topologies"][0]["faces"][0],
+            "test:historical:face#end"
+        );
+    }
+
+    #[test]
+    fn absent_samples_do_not_choose_a_final_body_plane() {
+        let wire = json!({"geometry":{"surfaces":[{"geometry":{"value":{
+            "kind":"plane", "origin":{"x":0.,"y":0.,"z":10.},
+            "normal":{"x":0.,"y":0.,"z":1.}}}}]}});
+        assert!(infer_surface(&wire, &json!({"edge_geometry":[]}), &json!("face")).is_none());
+        let input = json!({"edge_geometry":[{"faces":["face"],
+            "start":{"x":0.,"y":0.,"z":4.},
+            "interior":{"x":1.,"y":0.,"z":4.},
+            "end":{"x":2.,"y":0.,"z":4.}}]});
+        assert!(infer_surface(&wire, &input, &json!("face")).is_none());
+    }
 
     #[test]
     fn selection_only_labels_are_qualified_without_a_stored_input() {

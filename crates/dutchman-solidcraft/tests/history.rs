@@ -22161,7 +22161,7 @@ fn shell_box(outward: Option<bool>, mode: Option<&str>) -> Model {
     shell["outward"] = json!(outward);
     shell["mode"] = json!(mode);
     Model {
-        ir: dutchman_core::ir_wire::from_str(&wire.to_string()).unwrap(),
+        ir: common::legacy::from_str(&wire.to_string()).unwrap(),
         ..model
     }
 }
@@ -30326,7 +30326,7 @@ fn split_start_plane(hole: bool, carrier: u8) -> Model {
         "faces": ["test:split:face#left", "test:split:face#right"],
         "edges": [], "vertices": [], "bodies": [], "edge_geometry": [],
         "face_owners": [], "body_writers": [], "face_geometry": geometry}]);
-    model.ir = dutchman_core::ir_wire::from_str(&wire.to_string()).unwrap();
+    model.ir = common::legacy::from_str(&wire.to_string()).unwrap();
     model
 }
 
@@ -30988,7 +30988,9 @@ fn several_start_faces_require_the_same_stated_oriented_plane() {
             } else {
                 &mut definition["start"]["face"]
             };
-            selection["value"]["faces"] = json!(["test:split:face#left", "test:split:face#right"]);
+            *selection = json!({"kind":"historical", "value": {
+                "state":"test:split:input#0",
+                "faces":["test:split:face#left", "test:split:face#right"]}});
             let geometry = &mut wire["model"]["feature_input_topologies"][0]["face_geometry"];
             let mut right = geometry[0].clone();
             right["face"] = json!("test:split:face#right");
@@ -31001,7 +31003,7 @@ fn several_start_faces_require_the_same_stated_oriented_plane() {
             if refusal != "missing" {
                 geometry.as_array_mut().unwrap().push(right);
             }
-            model.ir = dutchman_core::ir_wire::from_str(&wire.to_string()).unwrap();
+            model.ir = common::legacy::from_str(&wire.to_string()).unwrap();
             let (document, report) = convert(
                 &model,
                 &SolidCraftWriter::new().verification(Verification::Off),
