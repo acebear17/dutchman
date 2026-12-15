@@ -126,11 +126,24 @@ pub(crate) fn design_only(
 
 /// [`design_only`] with the design's `parameters` arena.
 pub(crate) fn design_with_parameters(
-    features: Vec<Value>,
-    sketches: Vec<(Value, Vec<Value>)>,
+    mut features: Vec<Value>,
+    mut sketches: Vec<(Value, Vec<Value>)>,
     rollback: Option<u32>,
     parameters: Vec<Value>,
 ) -> CadIr {
+    // A standalone sketch feature owns its sketch's display name. Sketches
+    // embedded in another operation continue to carry their own names.
+    for (sketch, _) in &mut sketches {
+        if let Some(owner) = features.iter_mut().find(|feature| {
+            feature["id"] == sketch["owner"]
+                && feature["definition"]["operation"]["kind"] == "sketch"
+        }) {
+            if owner.get("name").is_none() {
+                owner["name"] = sketch["name"].clone();
+            }
+            sketch.as_object_mut().unwrap().remove("name");
+        }
+    }
     let ir = cadmpeg_ir::examples::unit_cube().unwrap();
     let mut wire = crate::ir_wire::to_value(&ir).unwrap();
     // A scope belongs to a model product definition, not just an ID minted by
