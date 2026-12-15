@@ -1860,12 +1860,18 @@ pub(crate) fn rebuild_outside(
         .as_object_mut()
         .and_then(|fields| fields.remove(OUTSIDE_BOUNDS))
         .ok_or(refused)?;
+    // Only the outline changes: the sketch keeps the unique name it was given in the history.
+    let outline = copy
+        .as_object_mut()
+        .and_then(|fields| fields.remove("sketch"))
+        .ok_or(refused)?;
     let target = history
         .features
         .iter_mut()
         .find(|feature| feature.get("id").and_then(Value::as_u64) == Some(sketch))
+        .and_then(Value::as_object_mut)
         .ok_or(refused)?;
-    *target = copy;
+    target.insert("sketch".to_owned(), outline);
     let cut = history
         .features
         .get_mut(at)
@@ -1885,8 +1891,9 @@ mod measured_outside_tests {
         let entities = vec![
             json!({"id":"island", "geometry":{"kind":"circle", "center":{"u":0.0,"v":0.0},"radius":1.0}}),
         ];
-        let original =
+        let mut original =
             enclosed_sketch(1, frame, entities.clone(), vec![[-2.0; 3], [2.0; 3]], 0.01).unwrap();
+        original["name"] = json!("Outside cut region 2");
         let cut = json!({"id":2,"sketch":1, OUTSIDE_BOUNDS:original[OUTSIDE_BOUNDS]});
         let mut history = super::super::History {
             features: vec![original, cut],
@@ -1908,7 +1915,10 @@ mod measured_outside_tests {
             ),
             Err(crate::verify::OUTSIDE_TOO_SMALL.to_owned())
         );
+        let outline = history.features[0]["sketch"].clone();
         rebuild_outside(&mut history, 1, &[body]).unwrap();
+        assert_eq!(history.features[0]["name"], "Outside cut region 2");
+        assert_ne!(history.features[0]["sketch"], outline);
         assert!(crate::verify::outside_contained(
             &history.features[1][OUTSIDE_BOUNDS],
             None,
