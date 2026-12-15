@@ -495,7 +495,6 @@ point adds a `Degraded` loss with code `history/body-mismatch`, and `verificatio
 so: fewer bodies, or a body the source has with no replayed body whose box center is near
 enough. The mismatching edited body is removed; only earlier source imports and
 independent sketches are retained when no earlier edited state can be proved.
-
 When the source marks a body's box as the solid's own (Fusion's `body_centers_exact`),
 its center must be within the larger of 0.5 mm and 1% of the replayed body's box diagonal.
 Other boxes are taken over edge vertices, interior samples, and proven arc extremes; their
