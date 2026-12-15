@@ -49,6 +49,7 @@ mod pattern;
 mod plane;
 mod primitive;
 pub mod retention;
+mod shape_binder;
 mod sheet;
 mod sketch;
 mod spatial;
