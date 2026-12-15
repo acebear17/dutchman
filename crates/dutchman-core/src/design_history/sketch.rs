@@ -762,7 +762,8 @@ impl Sketches<'_> {
             Some("sketch_entities") => {
                 let entities: Vec<_> = rows(payload(selected), "entities").collect();
                 if let (Some(entity), Some(boundary)) = (entities.first(), boundaries.first()) {
-                    if entities.len() == 1 && boundaries.len() == 1
+                    if entities.len() == 1
+                        && boundaries.len() == 1
                         && boundary.as_array().is_some_and(|edges| edges.len() == 1)
                         && boundary.pointer("/0/entity") == Some(*entity)
                     {

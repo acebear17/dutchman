@@ -120,9 +120,14 @@ fn normalize(
         Some("sketch") => payload(target)
             .as_str()
             .ok_or("its helix section sketch is missing")?,
-        Some("sketch_region" | "sketch_entity") => resolved
-            .ok_or("its helix section has no complete sketch-loop proof")?,
-        Some(other) => return Err(format!("its helix {other} section selection is not supported yet")),
+        Some("sketch_region" | "sketch_entity") => {
+            resolved.ok_or("its helix section has no complete sketch-loop proof")?
+        }
+        Some(other) => {
+            return Err(format!(
+                "its helix {other} section selection is not supported yet"
+            ))
+        }
         None => return Err("its helix section target kind is missing".into()),
     };
     let sketch = sketches
