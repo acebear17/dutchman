@@ -215,12 +215,7 @@ fn ordered_selection(source: &Value) -> Result<(), String> {
     Ok(())
 }
 
-fn constraint_row(
-    row: &Value,
-    sketch: &str,
-    entities: &BTreeSet<&str>,
-    unused: bool,
-) -> Result<Value, String> {
+fn constraint_row(row: &Value, sketch: &str, entities: &BTreeSet<&str>) -> Result<Value, String> {
     let id = text(row, "id").ok_or("a spatial constraint has no id")?;
     for field in ["native_options", "source_settings"] {
         if row
