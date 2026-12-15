@@ -506,21 +506,6 @@ fn to_design(wire: &mut Value) {
             }) {
                 carrier["product_definition"] = owner["id"].clone();
             }
-            // An unused legacy sketch without stated ownership is not a new
-            // reference feature. Keep only references the original design owns.
-            if has_history
-                && carrier.get("product_definition").is_none()
-                && !original_design["sketches"]
-                    .as_array()
-                    .is_some_and(|sketches| {
-                        sketches.iter().any(|sketch| {
-                            sketch["id"] == id
-                                && rows.iter().any(|row| row["id"] == sketch["owner"])
-                        })
-                    })
-            {
-                continue;
-            }
             // A retained reference has an owner in design, but no timeline row.
             // Product-owned assembly carriers retain their existing timeline semantics.
             if has_history && carrier.get("product_definition").is_none() {
@@ -894,7 +879,8 @@ impl Ctx {
             _ => json!({"kind": "placed", "inputs": [], "after": [], "resolved_in": {}}),
         };
         let mut row = json!({"id": id, "owner": owner, "plane": plane,
-            "solve": {"status": "current"}, "loops": [], "native_options": {}, "source_settings": {}});
+            "solve": {"status": "current"}, "loops": sketch["profiles"].as_array().into_iter().flatten().map(|ring|
+                json!({"kind":"boundary","value":ring.as_array().into_iter().flatten().cloned().collect::<Vec<_>>()})).collect::<Vec<_>>(), "native_options": {}, "source_settings": {}});
         if let Some(name) = sketch["name"].as_str() {
             row["name"] = json!(name);
         }
@@ -1986,6 +1972,25 @@ fn unused() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sketch_fixtures_keep_the_source_loop_inventory() {
+        let sketch = json!({"id":"test:design:sketch#1","profiles":[
+            [{"entity":"test:design:sketch-entity#1","reversed":true}],
+            [{"entity":"test:design:sketch-entity#2","reversed":false}]]});
+        let feature = json!({"id":"test:design:feature#1","definition":{"kind":"operation","value":{
+            "kind":"sketch","value":{"sketch":{"kind":"planar","sketch":sketch["id"]}}}}});
+        let context = Ctx::new(&[feature], std::slice::from_ref(&sketch));
+        let converted = context.sketch(&sketch).unwrap();
+        let typed: cadmpeg_ir::design::ops::sketch::Sketch =
+            serde_json::from_value(converted.clone()).unwrap();
+        assert_eq!(
+            serde_json::to_value(typed).unwrap()["loops"],
+            json!([
+            {"kind":"boundary","value":[{"entity":"test:design:sketch-entity#1","reversed":true}]},
+            {"kind":"boundary","value":[{"entity":"test:design:sketch-entity#2","reversed":false}]}])
+        );
+    }
 
     #[test]
     fn coordinate_system_fixtures_keep_the_resolved_design_frame() {
