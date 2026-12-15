@@ -30416,6 +30416,39 @@ fn targeted_sweep(operation: &str) -> Model {
 }
 
 #[test]
+fn all_sweep_targets_omit_the_explicit_list() {
+    for operation in ["cut", "join"] {
+        let mut model = targeted_sweep(operation);
+        let mut document = serde_json::to_value(&model.ir).unwrap();
+        let feature = document["design"]["features"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|f| f["name"] == "Scoped sweep")
+            .unwrap();
+        feature["definition"]["operation"]["value"]["output"]["boolean"]["targets"] =
+            json!({"kind":"all"});
+        model.ir = dutchman_core::ir_wire::from_value(document).unwrap();
+        // Omitting the list keeps the all-body operation available before the
+        // existing 0.60 gate for explicit sweep target lists.
+        for version in ["0.59.0", "0.60.0"] {
+            let writer = SolidCraftWriter::new()
+                .verification(Verification::Off)
+                .target_version(Some(version.parse().unwrap()));
+            let (document, report) = convert(&model, &writer);
+            let sweep = document["features"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|f| f["type"] == "sweep")
+                .unwrap_or_else(|| panic!("{report:?}"));
+            assert_eq!(sweep["operation"], operation);
+            assert!(sweep.get("targets").is_none(), "{report:?}");
+        }
+    }
+}
+
+#[test]
 fn sweep_targets_survive_normal_conversion_and_scope_replay() {
     let cli = solidcraft();
     for operation in ["cut", "join"] {
