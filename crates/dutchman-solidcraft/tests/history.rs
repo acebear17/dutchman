@@ -5605,6 +5605,11 @@ fn holes_refuse_unproven_faces_and_unsupported_geometry() {
         ),
     ] {
         let model = holed_cube(4.0, |hole| {
+            if change.get("placements").is_some() {
+                // Exercise the missing face, rather than conflicting sketch and spatial locations.
+                hole.as_object_mut().unwrap().remove("profile");
+                hole.as_object_mut().unwrap().remove("profile_filter");
+            }
             hole.as_object_mut()
                 .unwrap()
                 .extend(change.as_object().unwrap().clone());
@@ -6423,7 +6428,8 @@ fn solidcraft_replays_regions_resolved_by_a_shared_circle() {
 
 /// A 20 mm square beside the cube's sketch with a 5 mm circle inside it that touches its right
 /// side at (40, 10). As Fusion states it, the region between them is one boundary pinched at the
-/// touch: the right side is split there and the circle is run round clockwise from it.
+/// touch: the right side is split there. State outer and hole membership separately,
+/// since typed design boundaries do not promise a traversal through the shared junction.
 fn tangent_hole_history() -> Model {
     let line_use = |key: u32| {
         json!({"entity": format!("f3d:model:sketch-entity#{key}"),
@@ -6433,8 +6439,8 @@ fn tangent_hole_history() -> Model {
         "parameter_range": [0.0, std::f64::consts::TAU], "reversed": true});
     let profile = json!({"kind": "sketch_regions", "value": {"sketch": SKETCH,
     "regions": [{"kind": "trimmed", "outer_boundary": [
-        line_use(5), line_use(6), circle_use, line_use(8), line_use(9), line_use(10)
-    ], "hole_boundaries": []}]}});
+        line_use(5), line_use(6), line_use(8), line_use(9), line_use(10)
+    ], "hole_boundaries": [[circle_use]]}]}});
     let mut wire = cube_wire_with_history(2.0, profile, None);
     wire["model"]["sketch_entities"]
         .as_array_mut()

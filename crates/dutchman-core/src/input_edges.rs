@@ -317,6 +317,21 @@ mod curved_tests {
     }
 
     #[test]
+    fn closed_circle_samples_retain_the_analytic_carrier() {
+        let circle = json!({"kind":"circle","center":point(0.,0.),
+            "axis":{"x":0.,"y":0.,"z":1.},"ref_direction":point(1.,0.),"radius":4.});
+        let range = json!([0., std::f64::consts::TAU]);
+        let ir = model(
+            circle.clone(),
+            range.clone(),
+            [point(4., 0.), point(4., 0.)],
+        );
+        let sample = sampled(&ir).unwrap();
+        assert_eq!(sample["carrier"]["curve"], circle);
+        assert_eq!(sample["carrier"]["range"], range);
+    }
+
+    #[test]
     fn curved_edges_forward_reversed_and_closed() {
         let mut cases = vec![(
             ellipse(),
