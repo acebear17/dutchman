@@ -1013,6 +1013,54 @@ fn a_loft_between_sketch_profiles_becomes_a_solidcraft_loft() {
     );
 }
 
+// Add typed source options before reading the synthetic document, never to writer output.
+fn native_option_loft(top: f64) -> Model {
+    let mut model = loft_history(top, |_| {});
+    let mut wire = serde_json::to_value(&model.ir).unwrap();
+    let feature = wire["design"]["features"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|f| f["definition"]["operation"]["kind"] == "loft")
+        .unwrap();
+    feature["definition"]["operation"]["value"]["native_options"] = json!({
+        "test:loft_mode": {"kind":"bool","value":{"kind":"literal","value":true}}
+    });
+    model.ir = dutchman_core::ir_wire::from_value(wire).unwrap();
+    model
+}
+
+#[test]
+fn native_option_loft_without_verification_keeps_the_original_visible() {
+    let (_, report) = convert(
+        &native_option_loft(10.0),
+        &SolidCraftWriter::new().verification(Verification::Off),
+    );
+    assert_eq!(report.outcome().unwrap().mode, Mode::PartialHistory);
+    assert!(history_line(&report).contains("kept hidden beside the original"));
+    assert!(report.losses().iter().any(|loss| {
+        loss.code.as_deref() == Some("design-history/native-options-unread")
+            && loss.detail.contains("test:loft_mode")
+    }));
+}
+
+#[test]
+fn solidcraft_native_option_loft_keeps_only_matching_geometry() {
+    let Some(cli) = solidcraft() else { return };
+    for (top, matches) in [(10.0, true), (4.0, false)] {
+        let (_, report) = convert(
+            &native_option_loft(top),
+            &SolidCraftWriter::new().verification(Verification::With(cli.clone())),
+        );
+        if matches {
+            assert!(matches!(report.outcome().unwrap().check, Check::Verified));
+        } else {
+            assert_ne!(report.outcome().unwrap().mode, Mode::History);
+            assert!(!matches!(report.outcome().unwrap().check, Check::Verified));
+        }
+    }
+}
+
 /// Audit only decoded CADIR settings; this does not infer Inventor's native end conditions.
 #[test]
 fn loft_settings_audit_preserves_source_order_and_two_section_mode() {
@@ -3014,6 +3062,25 @@ fn helical_sweeps_keep_the_profile_axis_law_hand_and_operation() {
             }
         }
     }
+}
+
+#[test]
+fn a_helical_sweep_whose_replay_differs_is_not_kept() {
+    let host = std::sync::Arc::new(RecordedEvaluator {
+        different_history: true,
+        ..RecordedEvaluator::default()
+    });
+    let writer = SolidCraftWriter::new()
+        .evaluator(host)
+        .target_version(Some(dutchman_solidcraft::SolidCraftVersion::default()));
+    let model = helical_history(|_| {});
+    let (document, report) = convert(&model, &writer);
+    assert_eq!(report.outcome().unwrap().mode, Mode::Import);
+    assert!(document["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|feature| feature["type"] != "coil"));
 }
 
 #[test]
@@ -29103,7 +29170,7 @@ fn solid_edge_two_sided_revolve_extents_keep_both_ends() {
             None,
         );
         let mut projection = Report::default();
-        dutchman_core::design_history::project(&model.ir, &mut projection);
+        let _ = dutchman_core::design_history::project(&model.ir, &mut projection);
         for target in ["0.18.2", "0.45.0", "0.52.0"] {
             let (document, report) = convert(
                 &model,
@@ -30382,4 +30449,47 @@ fn sweep_targets_refuse_older_writers_and_unnamed_bodies() {
         .unwrap()
         .iter()
         .any(|f| f["type"] == "sweep"));
+}
+
+#[test]
+fn sheet_option_maps_require_a_matching_rebuild() {
+    let model = design_cube(
+        vec![design_feature(
+            1,
+            "Tab",
+            json!({"kind": "sheet_metal", "value": {
+            "kind": {"kind": "wall", "value": {
+                "profile": {"at": {"kind": "input"}, "picks": {"kind": "named", "value": [
+                    {"target": {"kind": "sketch", "value": "se:design:sketch#1"}}]}},
+                "thickness": {"kind": "literal", "value": 10.0}, "side": "along"}},
+            "native_options": {"test:option": {"kind": "integer", "value": {"kind": "literal", "value": 1}}},
+            "source_settings": {}}}),
+        )],
+        &[(1, 1)],
+        None,
+    );
+    for difference in [false, true] {
+        let writer = if difference {
+            SolidCraftWriter::new()
+                .evaluator(std::sync::Arc::new(MeasuredReplayDifference("volume")))
+        } else {
+            SolidCraftWriter::new().evaluator(std::sync::Arc::new(RecordedEvaluator::default()))
+        };
+        let mut projection = Report::default();
+        let _ = dutchman_core::design_history::project(&model.ir, &mut projection);
+        assert!(
+            projection.losses().iter().any(|loss| {
+                loss.code.as_deref() == Some("design-history/native-options-unread")
+                    && loss.detail.contains("native options were not read")
+            }),
+            "{projection:?}"
+        );
+        let (document, report) = convert(&model, &writer);
+        let live = document["features"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|feature| feature["type"] == "sheet_base" && feature["suppressed"] != true);
+        assert_eq!(live, !difference, "{report:?}");
+    }
 }

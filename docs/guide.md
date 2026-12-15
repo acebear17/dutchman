@@ -96,8 +96,19 @@ with reason "changes no geometry in the source"; later features can keep editabl
 If a reader supplies only CADIR v11 design history, the final geometry is kept and
 the report says its ordered selections and evaluation states are not mapped yet.
 Typed design sketches retain NURBS curves, selected sketch curves used by revolves,
-and sketch-line axis references. Grouped extrusion-limit face identities reach the
-mapper together, so unsupported multiple-face targets keep their specific reason.
+and sketch-line axis references. Ellipse arcs, bounded parabolas, and bounded
+hyperbolas use exact conics in planar sketches. Offset and projected entities use their
+stored solved curve (including NURBS); a defining form without a solved curve supplies
+no geometry. Text and block-instance forms still stop history rather than substitute a
+single solved curve for their layout or contents. A text outline supplied as ordinary
+solved curves follows those curves' individual kinds.
+
+Non-planar results in a planar sketch still stop history and name their spatial carrier.
+Spatial sketch paths retain points, lines, circular arcs, circles, and whole NURBS;
+bounded NURBS intervals and spatial ellipse, parabola, and hyperbola carriers are not
+supported yet. These refusals name the carrier kind and whether an interval is bounded.
+
+Grouped extrusion-limit face identities reach the mapper together, so unsupported multiple-face targets keep their specific reason.
 A sweep's captured wire can resolve to its earlier sketch when the edge picks name
 that sketch as their producer and every selected edge matches an entire sketch curve.
 An unrelated coincident sketch is not used as a substitute.
@@ -964,7 +975,10 @@ faces cannot establish which face existed before shelling.
 A body made by a new-body feature is named from the source; when the source leaves it
 unnamed, it is named "Body 1", "Body 2" and so on (the first number not yet taken), so later
 features can still target it. An extrude stored as a join before any feature has built a
-body makes that first body. On SolidCraft 0.50 or newer, a through-all cut can also use
+body makes that first body. An unread join can also use adjacent recorded body states
+when exactly one existing body gains faces and retains an earlier face, while the
+other bodies keep their face inventories. Missing states or changes to two bodies
+keep the refusal. On SolidCraft 0.50 or newer, a through-all cut can also use
 an earlier body named by its unique captured feature result, even without a final-model
 output ID. Missing or ambiguous captured identities do not supply a name. A through-all
 cut is `blocked` before replay if no earlier mapped feature supplied a usable body name,
@@ -1744,6 +1758,11 @@ negative contour span by reversing its travel axis. Attached plates supplied onl
 as a native kind are refused with the missing attachment and paired-bend operands
 named; a neutral sheet bend does not establish that correspondence.
 
+A helical sweep whose source states a native option map converts with the options left
+unread: the Info loss `design-history/native-options-unread` names the option keys, and
+the written history is checked against the source geometry. A rebuild that differs is not
+kept. Source settings on a helical sweep are still refused.
+
 Explicit loft section profile selections retain their named sketch boundaries during
 history conversion. Sections that mix sketches, or regions with holes, are not supported yet.
 
@@ -1911,3 +1930,10 @@ an earlier stored input state of the same unchanged body. The body and its last
 writer must agree. Exact edge identity takes precedence; otherwise exactly one
 edge must match both endpoints (in either order) or the two retained faces. Ambiguous matches keep
 the existing geometry fallback; final-body edges are never used for this recovery.
+
+Lofts with native-option maps can rebuild from their decoded sections and shape controls.
+The report lists the option keys as notes; Dutchman does not interpret those options.
+The rebuilt geometry must match the original in SolidCraft before it replaces the original.
+If verification is unavailable or disabled, the editable history stays hidden beside the
+visible original. Unsupported source settings and ambiguous loft controls still keep their
+named refusal.

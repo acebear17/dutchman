@@ -2581,6 +2581,10 @@ Datum history projection reports provenance keys retained as notes with Info cod
 `design-history/native-options-kept`; the subject names the datum and the detail lists
 its native option keys. This uses the existing loss fields.
 
+A helical sweep that states native options is projected with them unread, and reports
+the Info code `design-history/native-options-unread`; the subject names the feature and
+the detail lists the option keys.
+
 Onshape losses may include `onshape/in-tree-reader` (informational): cadmpeg refused
 the bundle dialect or capability, and the legacy Part Studio reader was attempted.
 The detail includes the codec’s refusal reason, even if the fallback also fails.
@@ -2643,3 +2647,13 @@ The Info code `design-history/option-ignored`, with the feature name as subject,
 records a typed option ignored because it has no effect on geometry: an
 extrude's false outside flag or zero draft, or an extrude's or revolution's
 zero profile fit. The report fields are unchanged.
+
+The `design-history/native-options-unread` diagnostic also reports unread native option
+maps on sheet walls, contour flanges, edge flanges, and their referenced sheet rules.
+Those rebuilt features require a successful geometry comparison with the original;
+an unavailable or differing replay keeps the original geometry visible.
+
+Loft native-option maps also emit `design-history/native-options-unread` at info severity.
+The subject names the loft, and the detail lists the option keys and states that rebuilt
+geometry requires verification. This note does not assert that verification succeeded;
+consult the conversion outcome. Without verification, the original remains visible.
