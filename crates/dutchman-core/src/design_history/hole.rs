@@ -901,13 +901,18 @@ mod native_reason_tests {
 
     #[test]
     fn native_kinds_still_stop() {
-
         let design = json!({});
         let binder = Binder::new(&design);
         for label in ["synthetic_bottom", "bad/label"] {
             let bottom = json!({"kind":"native","value":label});
             let reason = drill_point(Some(&bottom), &binder).err().unwrap();
-            assert_eq!(reason, super::super::json::kind_reason("a native bottom is not projected yet", Some(label)));
+            assert_eq!(
+                reason,
+                super::super::json::kind_reason(
+                    "a native bottom is not projected yet",
+                    Some(label)
+                )
+            );
         }
     }
 }

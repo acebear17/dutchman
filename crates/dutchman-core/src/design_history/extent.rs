@@ -823,13 +823,18 @@ mod native_reason_tests {
 
     #[test]
     fn native_kinds_still_stop() {
-
         let design = json!({});
         let binder = Binder::new(&design);
         for label in ["synthetic_limit", "bad/label"] {
             let span = json!({"kind":"between","start":{"kind":"at_origin"},"end":{"kind":"native","value":label}});
             let reason = revolve(&span, &binder).unwrap_err();
-            assert_eq!(reason, super::super::json::kind_reason("this native revolve limit is not supported yet", Some(label)));
+            assert_eq!(
+                reason,
+                super::super::json::kind_reason(
+                    "this native revolve limit is not supported yet",
+                    Some(label)
+                )
+            );
         }
     }
 }

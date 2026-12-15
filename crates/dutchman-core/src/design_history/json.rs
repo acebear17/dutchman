@@ -106,8 +106,15 @@ mod reason_tests {
 
     #[test]
     fn labels_are_bounded_ascii_kinds() {
-        for label in ["sldprt:synthetic_kind-1.0", "synthetic family", &"a".repeat(64)] {
-            assert_eq!(kind_reason("stop", Some(label)), format!("stop (\"{label}\")"));
+        for label in [
+            "sldprt:synthetic_kind-1.0",
+            "synthetic family",
+            &"a".repeat(64),
+        ] {
+            assert_eq!(
+                kind_reason("stop", Some(label)),
+                format!("stop (\"{label}\")")
+            );
         }
         for label in ["", " ", "a/b", "a\n", "a\t", "a\"b", "é", &"a".repeat(65)] {
             assert_eq!(kind_reason("stop", Some(label)), "stop");
