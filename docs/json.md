@@ -2350,10 +2350,9 @@ editable prefix alone. Its reason names the failed feature, the omitted dependen
 and the rebuild error. The remaining design is checked again before writing.
 
 Variable-radius fillets retain `variable fillets need a proven chain direction: their
-radius stations are not bound to a source start vertex, which is not supported yet` until
-the decoded selection binds their radius positions to an ordered, directed input chain.
-Carrier sample order alone does not supply that binding. The refusal retains the editable
-prefix and original final geometry; no report fields or schemas change.
+radius stations are not bound to a source start vertex, which is not supported yet` when
+the source states no chain start: carrier sample order alone does not supply a direction. The
+refusal retains the editable prefix and original final geometry.
 
 Extrudes and resolved revolves accept a profile that explicitly names an earlier active
 planar sketch feature with a resolved sketch binding. This selects the whole bound sketch
@@ -2681,3 +2680,12 @@ refusal reason when it is a short label (at most 64 ASCII letters, digits, under
 hyphens, colons, periods, or spaces). Other labels keep the original reason.
 Feature names and native entity names are not used as kind labels. These diagnostics
 do not enable additional rebuilding or change replay, verification, or version checks.
+
+
+In the projected history, a variable radius is `{"kind": "variable", "stations": ...}` with
+evaluated station fractions and radii, the source's interpolation, and, where stated,
+`chain_start` as `{"vertex": <id>}` (empty when the source's pick does not resolve to one
+vertex). Each sampled input edge gains `ends_vertices`, the vertex ids at its `start` and
+`end`. See [history](history.md) for what is converted. Refusals start with
+`variable fillets` and carry `history/fillet-construction-unresolved`. No report schema
+version changes.

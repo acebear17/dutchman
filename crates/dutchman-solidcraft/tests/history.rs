@@ -31194,3 +31194,106 @@ fn solidcraft_refuses_consecutive_outside_cuts_with_a_different_final_body() {
         "{report:?}"
     );
 }
+
+/// A 40 x 20 x 10 mm box with a variable fillet of its edge from (0, 0, 10) to (40, 0, 10),
+/// its radius law starting at the end at (40, 0, 10) when `reversed`.
+fn variable_fillet_box(radii: &[(f64, f64)], law: &str, reversed: bool) -> Model {
+    let mut wire = cube_wire_with_history(10.0, first_profile(), None);
+    let m = &mut wire["model"];
+    m["sketch_entities"] = json!([
+        line(1, [0.0, 0.0], [40.0, 0.0]),
+        line(2, [40.0, 0.0], [40.0, 20.0]),
+        line(3, [40.0, 20.0], [0.0, 20.0]),
+        line(4, [0.0, 20.0], [0.0, 0.0]),
+    ]);
+    m["sketch_constraints"] = json!([]);
+    m["parameters"].as_array_mut().unwrap().truncate(1);
+    m["features"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id": "f3d:model:feature#3", "ordinal": 2,
+        "name": "Round", "suppressed": false, "dependencies": ["f3d:model:feature#2"],
+        "outputs": ["synthetic:cube:body#0"], "source_properties": {}, "source_content": [],
+        "definition": {"kind": "operation", "value": {"kind": "fillet", "value": {"groups": [{
+            "edges": {"kind": "historical", "value": {"state": "f3d:model:feature-input-topology#1",
+                "edges": ["test:input:entity#top"], "native": "synthetic input edge"}},
+            "radius": {"kind": "constant", "radius": 1.0}}]}}}}));
+    m["feature_input_topologies"] = json!([{"id": "f3d:model:feature-input-topology#1",
+        "input_of": "f3d:model:feature#3", "edges": ["test:input:entity#top"], "faces": [],
+        "bodies": [], "face_owners": [], "face_geometry": [], "body_writers": [], "vertices": [],
+        "edge_geometry": [{"edge": "test:input:entity#top", "supports": [], "faces": [],
+            "start": {"x": 0.0, "y": 0.0, "z": 10.0}, "end": {"x": 40.0, "y": 0.0, "z": 10.0},
+            "interior": {"x": 20.0, "y": 0.0, "z": 10.0},
+            "tangent": {"x": 1.0, "y": 0.0, "z": 0.0}}]}]);
+    let base = cube_model(&wire);
+    // The row view has no variable radius: state it on the design layer's fillet set. The
+    // input state's vertices are numbered in the order its samples' ends first appear.
+    let mut wire = dutchman_core::ir_wire::to_value(&base.ir).unwrap();
+    let feature = wire["design"]["features"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|feature| feature["id"] == "f3d:model:feature#3")
+        .unwrap();
+    let points: Vec<_> = radii
+        .iter()
+        .map(|(at, radius)| {
+            json!({"at": {"kind": "parameter", "value": {"along": {"kind": "chain"},
+                    "fraction": {"kind": "literal", "value": at}}},
+                "value": {"kind": "literal", "value": radius}})
+        })
+        .collect();
+    let vertex = format!("test:input-0:vertex#{}", usize::from(reversed));
+    feature["definition"]["operation"]["value"]["sets"][0]["section"]["size"] = json!({
+        "kind": "variable", "value": {"points": points, "law": {"kind": law},
+            "chain_start": {"at": {"kind": "input"}, "picks": {"kind": "named",
+                "value": [{"target": {"kind": "vertex", "value": vertex}}]}}}});
+    Model {
+        ir: dutchman_core::ir_wire::from_value(wire).unwrap(),
+        ..base
+    }
+}
+
+/// The measured volumes of SolidCraft 0.60's own variable fillet on this box; the two
+/// directions of one law have the same volume, so the centre of mass tells them apart: it lies
+/// away from the end with the wider round.
+#[test]
+fn solidcraft_replays_variable_fillets_from_their_stated_start() {
+    let Some(cli) = closed_blend_cli() else {
+        return;
+    };
+    let version = std::process::Command::new(&cli)
+        .arg("--version")
+        .output()
+        .unwrap();
+    let text = String::from_utf8(version.stdout).unwrap();
+    let version: dutchman_solidcraft::SolidCraftVersion =
+        text.split_whitespace().last().unwrap().parse().unwrap();
+    if version < dutchman_solidcraft::SolidCraftVersion::V0_60_0 {
+        eprintln!("skipped: variable fillet replay needs SolidCraft 0.60.0 or newer");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let writer = replaying(&cli).target_version(Some("0.60.0".parse().unwrap()));
+    let ends = [(0.0, 1.0), (1.0, 4.0)];
+    let mid = [(0.0, 1.0), (0.25, 3.0), (1.0, 4.0)];
+    for (name, radii, law, reversed, volume) in [
+        ("fwd", &ends[..], "linear", false, 7940.0227),
+        ("rev", &ends[..], "linear", true, 7940.0227),
+        ("mid", &mid[..], "smooth", false, 7905.7779),
+    ] {
+        let model = variable_fillet_box(radii, law, reversed);
+        let (bytes, report) = written_with(&model, &writer);
+        assert!(
+            !history_line(&report).starts_with("flattened"),
+            "{report:?}"
+        );
+        let path = dir.path().join(format!("{name}.sc"));
+        std::fs::write(&path, bytes).unwrap();
+        let body = blend_measurement(&cli, &path, &dir.path().join(format!("{name}.json")));
+        let got = body["volume_mm3"].as_f64().unwrap();
+        assert!((got - volume).abs() < 1e-3, "{name}: {got}");
+        let x = body["center_of_mass"][0].as_f64().unwrap();
+        assert_eq!(x > 20.0, reversed, "{name}: {body}");
+    }
+}
