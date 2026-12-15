@@ -369,3 +369,16 @@ Duplicate selections that already convert continue to be collapsed. The toleranc
 is unchanged; nearby ends are never snapped together. Ambiguous junctions remain
 unsupported because the typed boundary use does not state a traversal direction
 or guarantee that its stored order selects a continuation.
+
+Start-face and construction stops distinguish unread picks, native names, other
+states or contexts, restricted picks, missing geometric witnesses, unresolved
+built references, and unsupported construction steps. These reasons describe
+what the typed design actually states; Dutchman does not infer a missing frame
+from a source method or a face's parameter origin.
+
+Several historical start faces can supply one start plane when every selected
+face has a unique stored planar carrier in that feature's own input state and
+all carriers state the same plane and orientation. Split trims do not require
+a reconstructed boundary for this plane-only use. Missing carriers, curved
+surfaces, different heights, and opposite orientations remain refused. The
+existing replay, verification, and SolidCraft target-version checks still apply.
