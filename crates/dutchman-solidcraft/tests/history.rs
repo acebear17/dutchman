@@ -5601,6 +5601,11 @@ fn holes_refuse_unproven_faces_and_unsupported_geometry() {
         ),
     ] {
         let model = holed_cube(4.0, |hole| {
+            if change.get("placements").is_some() {
+                // Exercise the missing face, rather than conflicting sketch and spatial locations.
+                hole.as_object_mut().unwrap().remove("profile");
+                hole.as_object_mut().unwrap().remove("profile_filter");
+            }
             hole.as_object_mut()
                 .unwrap()
                 .extend(change.as_object().unwrap().clone());

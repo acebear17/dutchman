@@ -626,23 +626,7 @@ fn placement(
                     return Ok((position, direction, None));
                 }
                 if definition.get("face").is_some_and(|face| !face.is_null()) {
-                    let mut face = match entry_face(feature, definition.get("face"), ctx) {
-                        Ok(face) => face,
-                        Err(reason) => {
-                            let (point, normal) =
-                                super::faces::start_plane(ctx, feature, definition.get("face"))
-                                    .map_err(|_| reason)?;
-                            if dot(sub(position, point), normal).abs() > 1e-7
-                                || dot(direction, normal) >= 0.0
-                            {
-                                return Err(
-                                    "its placement does not drill into its start face plane"
-                                        .to_owned(),
-                                );
-                            }
-                            return Ok((position, direction, None));
-                        }
-                    };
+                    let mut face = entry_face(feature, definition.get("face"), ctx)?;
                     if dot(sub(position, face.point), face.normal).abs() > 1e-7
                         || !face.contains(position)
                         || (face.entry.is_none() && dot(direction, face.normal) >= 0.0)
@@ -1002,13 +986,9 @@ fn material_side(feature: &Value, sketch: &Mapped, ctx: &Context) -> Option<V3> 
                 return None;
             }
             let length = number(op.pointer("/extent/side/termination/length"))?;
-            let sign = match op.pointer("/direction/kind").and_then(Value::as_str) {
-                None | Some("profile_normal") => 1.0,
-                Some("reversed_profile_normal") => -1.0,
-                _ => return None,
-            };
             let (id, _) = super::profile::profile(op.get("profile"), ctx).ok()?;
             let profile = ctx.sketches.get(&id)?;
+            let sign = extrusion_sign(op, profile.normal)?;
             let cos = dot(profile.normal, along);
             if cos.abs() < 1.0 - 1e-9 {
                 return None;
@@ -1480,11 +1460,7 @@ fn earlier_cap(feature: &Value, face: &PlanarFace, ctx: &Context) -> Option<V3> 
     if unique.len() != uses.len() {
         return None;
     }
-    let direction = match op.pointer("/direction/kind").and_then(Value::as_str) {
-        None | Some("profile_normal") => 1.0,
-        Some("reversed_profile_normal") => -1.0,
-        _ => return None,
-    };
+    let direction = extrusion_sign(op, sketch.normal)?;
     [0.0, direction * length].into_iter().find_map(|height| {
         let mut matched = BTreeSet::new();
         let all = uses.iter().all(|entry| {
@@ -1520,6 +1496,20 @@ fn earlier_cap(feature: &Value, face: &PlanarFace, ctx: &Context) -> Option<V3> 
             sketch.normal.map(|c| c * along)
         })
     })
+}
+
+/// Resolve the same perpendicular explicit directions the extrusion mapper accepts.
+fn extrusion_sign(op: &Value, normal: V3) -> Option<f64> {
+    match op.pointer("/direction/kind").and_then(Value::as_str) {
+        None | Some("profile_normal") => Some(1.0),
+        Some("reversed_profile_normal") => Some(-1.0),
+        Some("explicit") => {
+            let direction = v3(op.pointer("/direction/vector")).and_then(unit)?;
+            let cosine = dot(direction, normal);
+            (cosine.abs() >= 1.0 - 1e-9).then_some(cosine.signum())
+        }
+        _ => None,
+    }
 }
 
 /// A box made as a new body: `face` must be one of its six faces, its four corners being four
@@ -1714,6 +1704,26 @@ mod tests {
             &mut ctx,
             &mut Report::default(),
         )
+    }
+
+    #[test]
+    fn explicit_extrusion_directions_prove_only_perpendicular_caps() {
+        for (vector, expected) in [
+            ([0.0, 0.0, 2.0], Some(1.0)),
+            ([0.0, 0.0, -2.0], Some(-1.0)),
+            ([1.0, 0.0, 1.0], None),
+            ([0.0, 0.0, 0.0], None),
+        ] {
+            let [x, y, z] = vector;
+            assert_eq!(
+                extrusion_sign(
+                    &json!({"direction":{"kind":"explicit",
+                "vector":{"x":x,"y":y,"z":z}}}),
+                    [0.0, 0.0, 1.0]
+                ),
+                expected
+            );
+        }
     }
 
     #[test]

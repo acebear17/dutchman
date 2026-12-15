@@ -544,6 +544,26 @@ fn start_face(selection: &Value, feature: &str, plan: &Plan) -> Result<Value, St
     if plan.input_topologies.len() > 10_000 {
         return Err("its input topology exceeds the face resolution limit".to_owned());
     }
+    // A datum is a start plane, not a bounded entry face. Preserve its identity
+    // so the writer intersects directed placements with the earlier plane.
+    if let Some([pick]) = selection
+        .pointer("/picks/value")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+    {
+        if let Some(target) = pick
+            .get("target")
+            .filter(|target| kind(target) == Some("datum"))
+        {
+            if pick
+                .as_object()
+                .is_some_and(|fields| fields.keys().all(|key| key == "target"))
+                && selection.get("native").is_none()
+            {
+                return Ok(target.clone());
+            }
+        }
+    }
     if let Some(faces) = resolved_faces(selection) {
         let states: Vec<_> = plan
             .input_topologies
