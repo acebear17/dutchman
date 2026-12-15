@@ -761,6 +761,10 @@ edge geometry or a failed replay proof. Resolved edges without proven membership
 earlier stored feature result are refused. This uses the existing feature status and reason
 fields; no report fields change.
 
+Explicit sweep targets can name input bodies or all bodies. Named input bodies use the same
+body-name resolution as extrudes on supported targets. Other selections retain the reason
+`its sweep targets are not supported yet`. No report fields change.
+
 For a blocked sweep, `history.features[].reason` names the unsupported option, such as
 `sweeps with round corner transitions are not mapped yet` or
 `sweeps with linear section interpolation are not mapped yet`. Tangent-path extension and
@@ -2634,3 +2638,8 @@ says "its target face is not stated in the file; Dutchman used the one face at t
 No match or several matches remain feature refusals.
 An unread hole body target recovered from a unique input body instead adds an
 `info` entry saying "its target body is not stated in the file; Dutchman used the only body at this point".
+
+The Info code `design-history/option-ignored`, with the feature name as subject,
+records a typed option ignored because it has no effect on geometry: an
+extrude's false outside flag or zero draft, or an extrude's or revolution's
+zero profile fit. The report fields are unchanged.

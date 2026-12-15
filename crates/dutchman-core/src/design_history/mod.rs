@@ -45,6 +45,7 @@ mod loft;
 mod ops;
 mod parameters;
 mod pattern;
+mod plane;
 mod primitive;
 pub mod retention;
 mod sheet;
@@ -687,6 +688,7 @@ impl Plan {
                         | "sheet_metal"
                         | "move_faces"
                         | "delete_faces"
+                        | "replace_faces"
                         | "split"
                         | "pattern"
                 )
@@ -825,6 +827,15 @@ impl Plan {
             );
             match built {
                 Ok((mut sketch, entities, constraints)) => {
+                    if let Some(notes) = sketch
+                        .as_object_mut()
+                        .and_then(|s| s.remove("construction_notes"))
+                        .and_then(|v| v.as_array().cloned())
+                    {
+                        for note in notes.iter().filter_map(Value::as_str) {
+                            report.push(Severity::Info, &header.name, note);
+                        }
+                    }
                     if let Some(profiles) = payload(operation)
                         .as_str()
                         .and_then(|id| self.spatial_profiles.sketches.get(id))
@@ -894,17 +905,26 @@ impl Plan {
         } else {
             Vec::new()
         };
+        let (normalized, ignored) = ops::without_no_effect_options(operation);
         let built = match refusal {
             Some(reason) => Err(reason),
             None if kind(operation) == Some("datum") => datum::project_in(feature, self)
                 .map(|projected| (projected, datum_dependencies.clone())),
-            None => ops::project(operation, id, self, sketches, binder),
+            None => ops::project(&normalized, id, self, sketches, binder),
         };
         // The parameters a projected row's dimensions bound are named on it, so the source's
         // names survive beside the resolved values.
         let bound = binder.take();
         if built.is_ok() {
             header.bound = bound;
+            for option in ignored {
+                report.push_coded(
+                    Severity::Info,
+                    &header.name,
+                    "design-history/option-ignored",
+                    format!("ignored {option}: it has no effect on geometry"),
+                );
+            }
         }
         out.operation_feature(header, operation, built, report);
         if kind(operation) == Some("datum") {

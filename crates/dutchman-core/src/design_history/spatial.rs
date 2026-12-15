@@ -26,25 +26,93 @@ pub(super) fn project(design: &Value, id: &str) -> Result<(Value, Vec<Value>, Ve
     if ids.len() != entities.len() {
         return Err("spatial entity identities are ambiguous".into());
     }
+    let mut references = BTreeSet::new();
+    let mut unresolved = false;
+    for feature in super::json::rows(design, "features") {
+        collect_references(feature, &mut references, &mut unresolved);
+    }
+    for entity in super::json::rows(design, "spatial_sketch_entities") {
+        for field in ["definition", "roles"] {
+            if let Some(value) = entity.get(field) {
+                collect_references(value, &mut references, &mut unresolved);
+            }
+        }
+    }
     let rows = entities
         .iter()
-        .map(|e| entity_row(e, id, &ids))
+        .map(|e| {
+            entity_row(
+                e,
+                id,
+                &ids,
+                !unresolved
+                    && !references.contains(id)
+                    && text(e, "id").is_some_and(|id| !references.contains(id)),
+            )
+        })
         .collect::<Result<Vec<_>, _>>()?;
     let constraints = super::json::rows(design, "spatial_sketch_constraints")
         .filter(|r| text(r, "sketch") == Some(id))
         .map(|r| constraint_row(r, id, &ids))
         .collect::<Result<Vec<_>, _>>()?;
-    let mut row = json!({"id":id,"profiles":[]});
+    let notes: Vec<_> = entities.iter().filter(|e| e.get("construction").and_then(Value::as_bool).is_none()).filter_map(|e| text(e, "id")).map(|id| format!("spatial entity {id} has no stated construction state; carried as construction because no feature picks it")).collect();
+    let mut row = json!({"id":id,"profiles":[],"construction_notes":notes});
     if let (Some(name), Some(o)) = (text(sketch, "name"), row.as_object_mut()) {
         o.insert("name".into(), json!(name));
     }
     Ok((row, rows, constraints))
 }
-fn entity_row(entity: &Value, sketch: &str, entities: &BTreeSet<&str>) -> Result<Value, String> {
+// A conservative reference inventory: strings outside picks may keep a refusal,
+// but can never incorrectly establish that a selected entity is unused.
+fn collect_references<'a>(
+    value: &'a Value,
+    references: &mut BTreeSet<&'a str>,
+    unresolved: &mut bool,
+) {
+    match value {
+        Value::String(value) => {
+            references.insert(value);
+        }
+        Value::Array(values) => {
+            for value in values {
+                collect_references(value, references, unresolved);
+            }
+        }
+        Value::Object(fields) => {
+            if let Some(picks) = fields.get("picks") {
+                let members = match kind(picks) {
+                    Some("named") => payload(picks).as_array(),
+                    Some("rule") => payload(picks).get("resolved").and_then(Value::as_array),
+                    _ => None,
+                };
+                let complete = members.is_some_and(|members| {
+                    members.iter().all(|pick| {
+                        pick.get("target").is_some_and(|target| {
+                            kind(target).is_some() && payload(target).is_string()
+                        })
+                    })
+                });
+                *unresolved |= !complete;
+            }
+            for value in fields.values() {
+                collect_references(value, references, unresolved);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn entity_row(
+    entity: &Value,
+    sketch: &str,
+    entities: &BTreeSet<&str>,
+    unused: bool,
+) -> Result<Value, String> {
     let id = text(entity, "id").ok_or("a spatial entity has no id")?;
     let construction = entity
         .get("construction")
         .and_then(Value::as_bool)
+        .or_else(|| unused.then_some(true))
         .ok_or("a spatial entity's construction state is unknown")?;
     let roles = entity
         .get("roles")
@@ -147,7 +215,12 @@ fn ordered_selection(source: &Value) -> Result<(), String> {
     Ok(())
 }
 
-fn constraint_row(row: &Value, sketch: &str, entities: &BTreeSet<&str>) -> Result<Value, String> {
+fn constraint_row(
+    row: &Value,
+    sketch: &str,
+    entities: &BTreeSet<&str>,
+    unused: bool,
+) -> Result<Value, String> {
     let id = text(row, "id").ok_or("a spatial constraint has no id")?;
     for field in ["native_options", "source_settings"] {
         if row

@@ -22041,6 +22041,78 @@ fn shells_map_historical_input_faces_and_signed_direction() {
     }
 }
 
+/// Synthetic CADIR only: stretch the historical cube into a 30 x 20 x 10
+/// box and remove its top face. No native CAD bytes are involved.
+fn shell_box(outward: Option<bool>, mode: Option<&str>) -> Model {
+    let model = historical_shell(false);
+    let mut wire = dutchman_core::ir_wire::to_value(&model.ir).unwrap();
+    for entity in wire["model"]["sketch_entities"].as_array_mut().unwrap() {
+        for end in ["start", "end"] {
+            let point = &mut entity["geometry"][end];
+            point["u"] = json!(point["u"].as_f64().unwrap() * 3.0);
+            point["v"] = json!(point["v"].as_f64().unwrap() * 2.0);
+        }
+    }
+    wire["model"]["sketch_constraints"] = json!([]);
+    for edge in wire["model"]["feature_input_topologies"][0]["edge_geometry"]
+        .as_array_mut()
+        .unwrap()
+    {
+        for key in ["start", "end", "interior"] {
+            edge[key]["x"] = json!(edge[key]["x"].as_f64().unwrap() * 3.0);
+            edge[key]["y"] = json!(edge[key]["y"].as_f64().unwrap() * 2.0);
+        }
+    }
+    let shell = &mut wire["model"]["features"][2]["definition"]["value"]["value"];
+    shell["outward"] = json!(outward);
+    shell["mode"] = json!(mode);
+    Model {
+        ir: dutchman_core::ir_wire::from_str(&wire.to_string()).unwrap(),
+        ..model
+    }
+}
+
+#[test]
+fn shells_resolve_stated_directions_on_a_rectangular_box() {
+    let writer = SolidCraftWriter::new().verification(Verification::Off);
+    for (outward, mode, direction, expected) in [
+        (Some(false), None, "inside", 6000.0 - 28.0 * 18.0 * 9.0),
+        (Some(true), None, "outside", 32.0 * 22.0 * 11.0 - 6000.0),
+        (
+            None,
+            Some("both_sides"),
+            "both",
+            31.0 * 21.0 * 10.5 - 29.0 * 19.0 * 9.5,
+        ),
+    ] {
+        let model = shell_box(outward, mode);
+        let (document, report) = convert(&model, &writer);
+        let shell = document["features"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["type"] == "shell")
+            .unwrap_or_else(|| panic!("{}", history_line(&report)));
+        assert_eq!(shell["direction"], direction);
+        assert_eq!(shell["thickness"], "1 mm");
+        if let Some(cli) = solidcraft() {
+            let got = volumes(&cli, &written_with(&model, &writer).0);
+            assert_eq!(got.len(), 1, "{direction}: {got:?}");
+            assert!(
+                (got[0] - expected).abs() < 1.0,
+                "{direction}: {got:?} vs {expected}"
+            );
+        }
+    }
+    let (document, report) = convert(&shell_box(None, None), &writer);
+    assert!(!document["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|f| f["type"] == "shell"));
+    assert!(history_line(&report).contains("its shell direction is not resolved"));
+}
+
 #[test]
 fn shells_require_their_own_historical_input_faces() {
     let model = historical_shell(false);
@@ -30117,4 +30189,197 @@ fn directed_through_all_holes_respect_the_stated_side_of_a_box() {
             );
         }
     }
+}
+
+/// Synthetic CADIR: the selected half of a split top face has a stated carrier,
+/// but no complete boundary. Its sibling lies on the same plane.
+fn split_start_plane(hole: bool, carrier: u8) -> Model {
+    let selection = json!({"kind": "historical", "value": {
+        "state": "test:split:input#0", "faces": ["test:split:face#left"],
+        "native": "synthetic half face"}});
+    let mut model = if hole {
+        holed_cube(1.0, |d| {
+            d.as_object_mut().unwrap().remove("profile");
+            d["face"] = selection.clone();
+            d["placements"] = json!([{"kind": "directed",
+                "position": {"x": 2.5, "y": 5.0, "z": 10.0},
+                "direction": {"x": 0.0, "y": 0.0, "z": -1.0}}]);
+            d["extent"] = json!({"kind": "blind", "length": 2.0});
+        })
+    } else {
+        face_ended_extrude(true, 1.0, false)
+    };
+    let mut wire = dutchman_core::ir_wire::to_value(&model.ir).unwrap();
+    if !hole {
+        wire["model"]["features"][2]["definition"]["value"]["value"]["start"]["face"] = selection;
+    }
+    let mut geometry = if carrier != 0 {
+        json!([{"face": "test:split:face#left", "reversed": false,
+            "surface": {"kind": "plane", "origin": {"x": 2.5, "y": 5.0, "z": 10.0},
+                "normal": {"x": 0.0, "y": 0.0, "z": 1.0},
+                "u_axis": {"x": 1.0, "y": 0.0, "z": 0.0}}}])
+    } else {
+        json!([])
+    };
+    if carrier == 2 {
+        geometry[0]["surface"] = torus_ring();
+    }
+    wire["model"]["feature_input_topologies"] = json!([{
+        "id": "test:split:input#0",
+        "input_of": if hole { "f3d:model:feature#4" } else { "f3d:model:feature#3" },
+        "faces": ["test:split:face#left", "test:split:face#right"],
+        "edges": [], "vertices": [], "bodies": [], "edge_geometry": [],
+        "face_owners": [], "body_writers": [], "face_geometry": geometry}]);
+    model.ir = dutchman_core::ir_wire::from_str(&wire.to_string()).unwrap();
+    model
+}
+
+#[test]
+fn split_planar_start_faces_use_the_stated_plane() {
+    for hole in [false, true] {
+        for carrier in [0, 1, 2] {
+            let (document, report) = convert(
+                &split_start_plane(hole, carrier),
+                &SolidCraftWriter::new().verification(Verification::Off),
+            );
+            let name = if hole { "Hole" } else { "Face extent" };
+            let mapped = document["features"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|f| f["name"] == name);
+            assert_eq!(mapped.is_some(), carrier == 1, "{}", history_line(&report));
+            if carrier == 1 {
+                let mapped = mapped.unwrap();
+                if hole {
+                    assert_eq!(mapped["position"], json!([2.5, 5.0, 10.0]));
+                } else {
+                    assert_eq!(mapped["extent"]["from"], json!([2.5, 5.0, 10.0]));
+                    assert_eq!(mapped["extent"]["start_offset"], "1 mm");
+                }
+            }
+        }
+    }
+}
+
+/// Both initial cubes occupy the swept region, so losing scope changes both volumes.
+fn targeted_sweep(operation: &str) -> Model {
+    let base = scoped_extrude("join");
+    let sweep = sweep_history(|_| {});
+    let sweep_wire = dutchman_core::ir_wire::to_value(&sweep.ir).unwrap();
+    let mut wire = dutchman_core::ir_wire::to_value(&base.ir).unwrap();
+    wire["model"]["sketches"] = sweep_wire["model"]["sketches"].clone();
+    wire["model"]["sketch_entities"] = sweep_wire["model"]["sketch_entities"].clone();
+    // A five millimetre cut removes half of just the named cube. A fifteen
+    // millimetre join extends just that cube by five millimetres.
+    for entity in wire["model"]["sketch_entities"].as_array_mut().unwrap() {
+        if entity["sketch"] == PATH {
+            entity["geometry"]["end"]["v"] = json!(if operation == "cut" { 5.0 } else { 15.0 });
+        }
+    }
+    let mut path = sweep_wire["model"]["features"][1].clone();
+    path["ordinal"] = json!(3);
+    let mut feature = sweep_wire["model"]["features"][2].clone();
+    feature["id"] = json!("synthetic:scope:feature#1");
+    feature["name"] = json!("Scoped sweep");
+    feature["ordinal"] = json!(4);
+    feature["definition"]["value"]["value"]["shape"]["op"] = json!(operation);
+    let features = wire["model"]["features"].as_array_mut().unwrap();
+    features.truncate(3);
+    features.extend([path, feature]);
+    let ir = common::legacy::from_value(wire).unwrap();
+    // State the selection in the typed design, before the normal reader runs.
+    // There is no projected model view or edited output archive here.
+    let mut document = serde_json::to_value(ir).unwrap();
+    let feature = document["design"]["features"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|f| f["name"] == "Scoped sweep")
+        .unwrap();
+    feature["definition"]["operation"]["value"]["output"]["boolean"]["targets"] = json!({"kind":"selected","at":{"kind":"input"},"picks":{"kind":"named","value":[
+            {"target":{"kind":"body","value":"synthetic:cube:body#0"}}]}});
+    Model {
+        ir: dutchman_core::ir_wire::from_value(document).unwrap(),
+        ..base
+    }
+}
+
+#[test]
+fn sweep_targets_survive_normal_conversion_and_scope_replay() {
+    let cli = solidcraft();
+    for operation in ["cut", "join"] {
+        let model = targeted_sweep(operation);
+        let writer = SolidCraftWriter::new()
+            .verification(Verification::Off)
+            .target_version(Some("0.52.0".parse().unwrap()));
+        let (document, report) = convert(&model, &writer);
+        let sweep = document["features"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["type"] == "sweep")
+            .unwrap_or_else(|| panic!("{report:?}"));
+        assert_eq!(sweep["targets"], json!(["unit cube"]), "{report:?}");
+        assert_eq!(sweep["operation"], operation);
+        if let Some(cli) = &cli {
+            let bytes = written_with(&model, &writer).0;
+            let mut actual = volumes(cli, &bytes);
+            actual.sort_by(f64::total_cmp);
+            let expected = if operation == "cut" {
+                vec![500.0, 1000.0]
+            } else {
+                vec![1000.0, 1500.0]
+            };
+            assert_eq!(actual.len(), 2, "{operation}: {actual:?}");
+            for (actual, expected) in actual.iter().zip(expected) {
+                assert!(
+                    (actual - expected).abs() < 1e-6,
+                    "{operation}: {actual} != {expected}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn sweep_targets_refuse_older_writers_and_unnamed_bodies() {
+    let model = targeted_sweep("cut");
+    let writer = SolidCraftWriter::new()
+        .verification(Verification::Off)
+        .target_version(Some("0.43.0".parse().unwrap()));
+    let (document, report) = convert(&model, &writer);
+    assert!(history_line(&report).contains("its sweep targets are not supported yet"));
+    assert!(!document["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|f| f["type"] == "sweep"));
+
+    let mut source = serde_json::to_value(&model.ir).unwrap();
+    let sweep = source["design"]["features"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|f| f["name"] == "Scoped sweep")
+        .unwrap();
+    sweep["definition"]["operation"]["value"]["output"]["boolean"]["targets"]["picks"]["value"]
+        [0]["target"]["value"] = json!("synthetic:missing:body#0");
+    let model = Model {
+        ir: dutchman_core::ir_wire::from_value(source).unwrap(),
+        ..model
+    };
+    let (document, report) = convert(
+        &model,
+        &SolidCraftWriter::new().verification(Verification::Off),
+    );
+    assert!(
+        history_line(&report).contains("its sweep targets are not supported yet"),
+        "{report:?}"
+    );
+    assert!(!document["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|f| f["type"] == "sweep"));
 }

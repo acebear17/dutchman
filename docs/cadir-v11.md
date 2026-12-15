@@ -316,3 +316,21 @@ input directory supplied through `--needs`. The inventory uses the normal reader
 it does not decode native records separately. Counts of design records and emitted
 history rows must be compared separately because projection follows timeline
 membership, synthesizes owned sketches, and omits Fusion Position snapshots.
+
+Construction planes without a cached placement can also project when their inputs
+explicitly fix the local origin (literal coordinates or a resolved built point)
+and both in-plane axis directions (resolved built directions). Ordered literal
+translations and rotations about the resulting local axes are supported. Cached
+placements retain precedence. Parameter-bound coordinates, source method options,
+solution selectors, and other construction steps retain the named unresolved-origin
+refusal. An offset from a face, an angle, three incident points, or a mid-plane
+relation alone does not specify a sketch's local origin and axes; Dutchman does
+not choose those from final topology or a source method name.
+
+### Unstated spatial construction state
+
+The internal spatial reader distinguishes construction helpers from geometry used by
+features. When a spatial entity has no construction state, it carries the entity as
+construction only if no feature or spatial derivation references it or its whole
+sketch. Unresolved picks retain the refusal. The projection reports a note when it carries an unstated entity as construction.
+Explicit construction states are unchanged.

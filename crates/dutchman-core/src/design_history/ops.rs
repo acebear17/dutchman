@@ -1577,6 +1577,47 @@ pub(super) fn resolve_blend_edge<'a>(
             })
         })
     };
+    if matches!(kind(target), Some("edge" | "entity")) {
+        let exact: Vec<_> = members
+            .iter()
+            .filter_map(Value::as_str)
+            .filter(|id| {
+                if kind(target) == Some("edge") {
+                    payload(target).as_str() == Some(*id)
+                } else {
+                    named(id, payload(target))
+                }
+            })
+            .collect();
+        match exact.as_slice() {
+            [id] => return Ok(*id),
+            [] => {}
+            _ => return Err("its historical input topology is ambiguous".into()),
+        }
+    }
+    // Exact stored native names take precedence over geometric witnesses.
+    if kind(target) == Some("native") {
+        if let Some(native) = pick.get("native").filter(|name| !name.is_null()) {
+            let matches: Vec<_> = members
+                .iter()
+                .filter_map(Value::as_str)
+                .filter(|id| {
+                    names.is_some_and(|rows| {
+                        rows.iter().any(|row| {
+                            row.pointer("/entity/kind").and_then(Value::as_str) == Some("edge")
+                                && row.pointer("/entity/value").and_then(Value::as_str) == Some(*id)
+                                && row.get("native") == Some(native)
+                        })
+                    })
+                })
+                .collect();
+            match matches.as_slice() {
+                [id] => return Ok(*id),
+                [] => {}
+                _ => return Err("its historical input topology is ambiguous".into()),
+            }
+        }
+    }
     let resolved = pick.get("resolved").and_then(Value::as_array);
     if let Some(rows) = resolved {
         if rows.len() > 256 {
@@ -1598,9 +1639,6 @@ pub(super) fn resolve_blend_edge<'a>(
         } else if !ids.is_empty() {
             return Err("its whole-edge pick resolves to multiple edges".into());
         }
-    }
-    if kind(target) == Some("native") && pick.get("witness").is_none_or(Value::is_null) {
-        return Err("its native or generated edge identity has no resolved source geometry, which is not supported yet; its edge pick has no resolved input edge or witness".into());
     }
     if members.is_empty() {
         return Err("its selected edges are not in its historical input topology".into());
@@ -1681,6 +1719,12 @@ pub(super) fn resolve_blend_edge<'a>(
             candidates.push(id);
         }
     }
+    if candidates.is_empty()
+        && kind(target) == Some("native")
+        && pick.get("witness").is_none_or(Value::is_null)
+    {
+        return Err("its native or generated edge identity has no resolved source geometry, which is not supported yet; its edge pick has no resolved input edge or witness".into());
+    }
     match candidates.as_slice() {
         [id] => Ok(*id),
         [] if kind(target) == Some("native") => Err("its witness differs from the input edge endpoints, point, direction, or curve kind (or that geometry is missing)".into()),
@@ -1757,6 +1801,62 @@ fn blend_witness_matches(witness: &Value, sample: &Value) -> bool {
         && ((close(a, start) && close(b, end)) || (close(a, end) && close(b, start)))
 }
 
+/// Remove only typed operands whose documented meaning leaves the profile unchanged.
+/// Native maps have no universal default: never infer one from a false or zero value.
+pub(super) fn without_no_effect_options(operation: &Value) -> (Value, Vec<&'static str>) {
+    let mut result = operation.clone();
+    let mut ignored = Vec::new();
+    let name = kind(operation);
+    if !matches!(name, Some("extrude" | "revolve")) {
+        return (result, ignored);
+    }
+    let Some(data) = result.get_mut("value").and_then(Value::as_object_mut) else {
+        return (result, ignored);
+    };
+    if name == Some("extrude") && data.get("outside").and_then(literal) == Some(&Value::Bool(false))
+    {
+        data.remove("outside");
+        ignored.push("outside=false");
+    }
+    if data
+        .get("fit")
+        .and_then(Value::as_object)
+        .is_some_and(|fit| {
+            ["outer", "inner"]
+                .iter()
+                .all(|key| fit.get(*key).and_then(literal).and_then(Value::as_f64) == Some(0.0))
+                && fit.iter().all(|(key, value)| match key.as_str() {
+                    "outer" | "inner" => literal(value).and_then(Value::as_f64) == Some(0.0),
+                    // Join laws have no corners to join when neither loop is offset.
+                    "outer_join" | "inner_join" => true,
+                    _ => false,
+                })
+        })
+    {
+        data.remove("fit");
+        ignored.push("zero profile fit");
+    }
+    if name == Some("extrude")
+        && data
+            .get("draft")
+            .and_then(Value::as_object)
+            .is_some_and(|draft| {
+                ["start", "end"].iter().all(|key| {
+                    draft.get(*key).and_then(literal).and_then(Value::as_f64) == Some(0.0)
+                }) && draft.iter().all(|(key, value)| match key.as_str() {
+                    "start" | "end" => literal(value).and_then(Value::as_f64) == Some(0.0),
+                    "neutral" => matches!(value.as_str(), Some("origin" | "start")),
+                    "holes" => matches!(kind(value), Some("with_region" | "with_outer")),
+                    _ => false,
+                })
+            })
+    {
+        data.remove("draft");
+        ignored.push("zero draft");
+    }
+    (result, ignored)
+}
+
 #[cfg(test)]
 mod blend_tests {
     use super::*;
@@ -1814,6 +1914,54 @@ mod blend_tests {
         assert!(blend_edges(&native, "f", &[]).is_err());
         let current = json!({"at":{"kind":"current"},"picks":{"kind":"unread"}});
         assert!(blend_edges(&current, "f", &[]).is_err());
+    }
+
+    #[test]
+    fn native_blend_names_resolve_only_one_input_edge() {
+        // Synthetic CADIR input-state names; no native CAD bytes are read.
+        let native = json!({"codec":"synthetic","value":{"kind":"text","value":"edge pick"}});
+        let pick = json!({"target":{"kind":"native","value":{}},"native":native});
+        for count in 0..=2 {
+            let rows: Vec<_> = ["a", "b"]
+                .into_iter()
+                .take(count)
+                .map(|id| json!({"entity":{"kind":"edge","value":id},"native":native}))
+                .collect();
+            let state = json!({"edges":["a","b"],"entity_names":rows});
+            let result = resolve_blend_edge(&pick, &state, state["edges"].as_array().unwrap());
+            match count {
+                1 => assert_eq!(result.unwrap(), "a"),
+                2 => assert!(result.unwrap_err().contains("ambiguous")),
+                _ => assert!(result.unwrap_err().contains("no resolved source geometry")),
+            }
+            let mut other_codec = pick.clone();
+            other_codec["native"]["codec"] = json!("other");
+            assert!(
+                resolve_blend_edge(&other_codec, &state, state["edges"].as_array().unwrap())
+                    .is_err()
+            );
+            assert!(resolve_blend_edge(&pick, &state, &[]).is_err());
+        }
+    }
+
+    #[test]
+    fn exact_native_name_precedes_ambiguous_geometric_witnesses() {
+        let native = json!({"codec":"synthetic","value":{"kind":"text","value":"edge"}});
+        let sample = |id| json!({"edge":id,"start":{"x":0.,"y":0.,"z":0.},"end":{"x":2.,"y":0.,"z":0.},"interior":{"x":1.,"y":0.,"z":0.}});
+        let a = sample("a");
+        let state = json!({"edges":["a","b"],"edge_geometry":[a,sample("b")],"entity_names":[{"entity":{"kind":"edge","value":"a"},"native":native}]});
+        let pick = json!({"target":{"kind":"native"},"native":native,"witness":{"endpoints":[a["start"],a["end"]],"point":a["interior"],"curves":[]}});
+        assert_eq!(
+            resolve_blend_edge(&pick, &state, state["edges"].as_array().unwrap()).unwrap(),
+            "a"
+        );
+        let mut unnamed = state.clone();
+        unnamed["entity_names"] = json!([]);
+        assert!(
+            resolve_blend_edge(&pick, &unnamed, unnamed["edges"].as_array().unwrap())
+                .unwrap_err()
+                .contains("ambiguous")
+        );
     }
 
     #[test]

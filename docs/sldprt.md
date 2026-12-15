@@ -318,3 +318,9 @@ When the planar profile or target bounds cannot be resolved, Dutchman keeps the
 original geometry and names the outside cut in the refusal. Directed hole placements can start from an
 earlier resolved datum plane; an entry face selection takes precedence. Datum
 starts with unresolved planes or sketch-only placements are not supported yet.
+
+Construction-plane definitions with an explicit local origin and both in-plane
+axis directions can also retain editable history without a cached plane frame.
+Literal translations and rotations use the axes left by earlier steps. Geometric
+plane constraints alone still stop with the unresolved-origin reason when they
+do not specify the sketch frame.

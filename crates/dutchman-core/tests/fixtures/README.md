@@ -596,3 +596,8 @@ The `solidworks_outside_datum_model` helper in
 `dutchman-solidcraft/tests/history.rs` builds synthetic CADIR in code: a 30 × 20 × 10 mm
 block, a centered 10 × 6 mm outside cut 4 mm deep, and, separately, a 4 mm bore
 started on a datum 3 mm above the top face. No native CAD file is used.
+
+The `shell_box` helper in `dutchman-solidcraft/tests/history.rs` constructs synthetic
+CADIR for a 30 × 20 × 10 mm box with an open top, using the unit-cube history
+helper and resized sketch and historical face coordinates. It tests inward,
+outward, both-sided, and unstated shell directions; no native file is copied.

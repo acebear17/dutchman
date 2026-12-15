@@ -597,6 +597,10 @@ the target body. Curved or noncoplanar tools, incomplete input selections, and f
 face selections receive specific refusal reasons; conversion keeps the original geometry.
 A body kept only earlier in the timeline is imported from the source's history body before
 the Split. When a Base Feature already imported that same body, the Split reuses it.
+Design-history splits with nonempty native options remain refused: the split mapper does
+not verify the rebuilt result or which side is kept. Stored vertices name the two output
+pieces but do not prove the meaning of opaque options. An explicit kept-piece selection
+also remains refused; the original geometry is retained.
 The new Split history body imports and input-face tools need SolidCraft 0.40 or newer.
 Existing Base Feature imports retain their version support.
 Older targets keep the original geometry with a named version reason; existing datum-plane splits remain available. Targeting an installed 0.25–0.39 release also shows the usual older-version notice.
@@ -863,6 +867,11 @@ only by centroids are refused because a centroid may lie outside its own region.
 feature budget covers region discovery (including `sketch.inspect`), mapping, and all candidate
 evaluations; late results keep the refusal.
 
+Native fillet and chamfer picks can also resolve through an exact codec-tagged name
+stored on exactly one edge of the feature's input body. Ambiguous names and names
+without an input-edge association retain their refusal; opaque text is never interpreted
+as a feature or sketch entity.
+
 Fillets with an explicit rolling-ball corner style map like fillets with no corner style,
 for both legacy blend groups and typed blend sets, including corner styles stated
 on blend controls, individual sets, or fillet sections.
@@ -945,7 +954,10 @@ Extrusions whose design span states through-all at both ends keep a symmetric
 through-all extent. A span unbounded at only one end keeps its stated direction.
 
 Shells require removed faces from their own historical input topology, a resolved
-thickness and inward or outward direction, and one earlier named body. A shell input-face
+thickness and inward, outward, or both-sided direction, and one earlier named body.
+The decoded `outward` flag states a one-sided direction; `mode: both_sides` states
+a symmetric wall whose total thickness is split across the original boundary.
+When neither field states a direction, the original geometry is kept. A shell input-face
 blocker means the source selection or historical boundary is not supported yet; final-body
 faces cannot establish which face existed before shelling.
 
@@ -1879,3 +1891,23 @@ geometry still require the existing source-body confirmation.
 
 Native body operand limits and diagnostic scripts are described in
 [native body operands](native-body-reference.md).
+
+Design-layer extrudes retain editable history when outside is explicitly false
+or both draft angles are explicitly zero. Extrudes and revolutions also accept
+profile fits with both inner and outer offsets explicitly zero. The report
+names each ignored option and explains that it has no effect on geometry.
+Parameter bindings and geometry-changing options retain their named refusals.
+
+Replace-face history can use the recorded input state after the preceding feature
+for both its replaced faces and replacement faces. Missing or ambiguous recorded
+states still stop editable history with the named reason.
+
+Sweeps can join, cut, or intersect explicitly selected input bodies when those bodies have
+unique names from earlier mapped features. Selections of all bodies also map. Unresolved
+selections keep the original geometry with a named reason.
+
+When a fillet or chamfer input sample is missing or incomplete, Dutchman can use
+an earlier stored input state of the same unchanged body. The body and its last
+writer must agree. Exact edge identity takes precedence; otherwise exactly one
+edge must match both endpoints (in either order) or the two retained faces. Ambiguous matches keep
+the existing geometry fallback; final-body edges are never used for this recovery.
