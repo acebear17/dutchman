@@ -152,6 +152,9 @@ pub(super) fn project(
             if is_imported_solid(value) {
                 return Ok((json!({"kind":"stored_geometry","value":{}}), Vec::new()));
             }
+            if let Some(helper) = super::shape_binder::project(value, feature, &plan.features) {
+                return Ok(helper);
+            }
             let bodies = match value.get("bodies") {
                 Some(bodies) => {
                     json!({"kind":"resolved","value":{"bodies":bodies,"native":"design stored bodies"}})
@@ -163,7 +166,16 @@ pub(super) fn project(
                 Vec::new(),
             ))
         }
-        Some("primitive") => super::primitive::project(payload(operation), binder),
+        Some("primitive") => {
+            let value = payload(operation);
+            let (row, mut dependencies) = super::primitive::project(value, binder)?;
+            // A primitive attached to a datum carries the resolved frame; the edge says the
+            // datum is used.
+            if let Some(placement) = value.get("placement") {
+                dependencies.extend(datum_references(placement, &plan.features));
+            }
+            Ok((row, dependencies))
+        }
         Some(
             "move_faces" | "delete_faces" | "replace_faces" | "transform_bodies" | "split"
             | "combine",
@@ -222,6 +234,25 @@ pub(super) fn project(
         Some(other) => Err(format!("a {other} is not projected yet")),
         None => Err("its operation is malformed".to_owned()),
     }
+}
+
+/// The datum features `value` names, each once.
+fn datum_references(
+    value: &Value,
+    features: &std::collections::BTreeMap<String, Value>,
+) -> std::collections::BTreeSet<String> {
+    let mut references = Vec::new();
+    crate::assembly::strings(value, &mut references);
+    references
+        .into_iter()
+        .filter(|reference| {
+            features
+                .get(*reference)
+                .and_then(|feature| feature.pointer("/definition/operation"))
+                .is_some_and(|operation| kind(operation) == Some("datum"))
+        })
+        .map(str::to_owned)
+        .collect()
 }
 
 /// Name the typed recipe without assigning semantics to a native label.
