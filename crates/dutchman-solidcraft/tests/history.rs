@@ -22002,7 +22002,7 @@ fn an_offset_datum_with_independent_sketch_consumers_does_not_stop_history() {
     wire["model"]["features"]
         .as_array_mut()
         .unwrap()
-        .push(json!({"id": "test:model:feature#offset", "ordinal": 0, "name": "Offset datum", "suppressed": false, "definition": {"kind": "operation", "value": {"kind": "datum_offset_plane", "value": {"distance": -7.0}}}, "dependencies": [], "source_properties": {}, "source_content": [], "outputs": []}));
+        .push(json!({"id": "test:model:feature#offset", "ordinal": 0, "name": "Offset datum", "suppressed": false, "definition": {"kind": "operation", "value": {"kind": "datum_offset_plane", "value": {"distance": -7.0, "reference": {"kind": "resolved_plane", "frame": {"origin": {"x": 0.0, "y": 0.0, "z": 0.0}, "normal": {"x": 0.0, "y": 0.0, "z": 1.0}, "u_axis": {"x": 1.0, "y": 0.0, "z": 0.0}}}}}}, "dependencies": [], "source_properties": {}, "source_content": [], "outputs": []}));
     let changed = Model {
         ir: common::legacy::from_str(&wire.to_string()).unwrap(),
         ..model
