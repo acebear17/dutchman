@@ -2749,7 +2749,7 @@ mod revolve_axis_boundary_tests {
                     &Binder::new(&Value::Null)
                 )
                 .unwrap_err()
-                .contains("does not close"));
+                .contains("is not uniquely closed"));
             }
         }
     }

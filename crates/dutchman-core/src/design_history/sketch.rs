@@ -825,8 +825,8 @@ impl Sketches<'_> {
                             let curve_kind = ["point", "reference_line", "ellipse", "elliptical_arc", "nurbs"]
                                 .into_iter().find(|kind| reason.contains(&format!("intersections with {kind} "))).unwrap_or("other");
                             let check = if reason.contains("cut count mismatch") { "cut_count" }
-                                else if reason.contains("close uniquely") { "ambiguous_chain" }
-                                else if reason.contains("does not close") { "open_chain" }
+                                else if reason.contains("not uniquely closed") && !reason.contains("unmatched ends=0 ") { "open_chain" }
+                                else if reason.contains("not uniquely closed") { "ambiguous_chain" }
                                 else if reason.contains("intersections with") { "curve_kind" }
                                 else if reason.contains("coincident") { "coincident_carriers" }
                                 else { "missing_or_unsupported_data" };
