@@ -2178,7 +2178,7 @@ fn independent_groups_keep_structural_nodes_beside_the_body_timeline() {
     for structural in [true, false] {
         let ir = timeline_beside_section_group(Vec::new());
         let mut wire = serde_json::to_value(ir).unwrap();
-        let operation = if structural {
+        let sheet_rules = if structural {
             native("fcstd:tree_node")
         } else {
             extrude(1, Some(blind(1.0)), new_body())
@@ -2186,7 +2186,7 @@ fn independent_groups_keep_structural_nodes_beside_the_body_timeline() {
         wire["design"]["features"]
             .as_array_mut()
             .unwrap()
-            .push(feature(3, "Sheet rules", operation));
+            .push(feature(3, "Sheet rules", sheet_rules));
         let group = wire["design"]["containers"]
             .as_array_mut()
             .unwrap()

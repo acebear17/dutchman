@@ -282,7 +282,10 @@ fn normalize(value: &Value, selections: &Selections<'_>) -> Result<Value, String
         .and_then(Value::as_object)
         .filter(|m| !m.is_empty())
     {
-        out["native_option_names"] = json!(options.keys().collect::<Vec<_>>());
+        let names = json!(options.keys().collect::<Vec<_>>());
+        out.as_object_mut()
+            .ok_or("a loft row cannot be formed")?
+            .insert("native_option_names".into(), names);
     }
     if value
         .get("source_settings")
