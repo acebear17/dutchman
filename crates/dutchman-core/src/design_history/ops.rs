@@ -219,6 +219,19 @@ pub(super) fn project(
     }
 }
 
+/// Name the typed recipe without assigning semantics to a native label.
+fn curve_refusal(curve: &Value) -> String {
+    let definition = curve.get("definition").unwrap_or(&Value::Null);
+    let family = kind(definition).unwrap_or("unstated");
+    if family == "native" {
+        let name = payload(definition).as_str().unwrap_or("unstated");
+        return format!(
+            "a native {name} curve is not supported yet: its typed definition does not establish its construction or whether it changes body topology"
+        );
+    }
+    format!("a {family} curve operation is not projected yet; keep the original geometry")
+}
+
 /// The whole sketch a profile names, and the feature row that carries it.
 pub(super) fn profile<'a>(
     selection: Option<&'a Value>,
@@ -2838,19 +2851,6 @@ mod chamfer_reference_tests {
             );
         }
     }
-}
-
-/// Name the typed recipe without assigning semantics to a native label.
-fn curve_refusal(curve: &Value) -> String {
-    let definition = curve.get("definition").unwrap_or(&Value::Null);
-    let family = kind(definition).unwrap_or("unstated");
-    if family == "native" {
-        let name = payload(definition).as_str().unwrap_or("unstated");
-        return format!(
-            "a native {name} curve is not supported yet: its typed definition does not establish its construction or whether it changes body topology"
-        );
-    }
-    format!("a {family} curve operation is not projected yet; keep the original geometry")
 }
 
 #[cfg(test)]
