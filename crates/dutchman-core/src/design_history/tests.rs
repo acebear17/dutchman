@@ -3447,7 +3447,7 @@ fn split_box_native_options_do_not_prove_the_kept_side() {
     for native_side in [false, true] {
         let mut candidate = split.clone();
         candidate["value"]["mode"]["kept"] =
-            json!({"kind":"side","side":{"kind":"literal","value":false}});
+            json!({"kind":"side","value":{"side":{"kind":"literal","value":false}}});
         candidate["value"]["native_options"] = json!({"test:reverse_side":{
             "kind":"bool","value":{"kind":"literal","value":native_side}}});
         let mut ir = design_only(
@@ -3487,9 +3487,10 @@ fn helix_after_a_block(options: Value) -> CadIr {
     design_only(
         vec![
             feature(1, "Block", extrude(1, Some(blind(5.0)), new_body())),
+            feature(3, "Section", json!({"kind":"sketch","value":sketch_id(2)})),
             feature(2, "Coil", helix),
         ],
-        vec![square_sketch(1, 1), square_sketch(2, 2)],
+        vec![square_sketch(1, 1), square_sketch(2, 3)],
         None,
     )
 }
@@ -3546,7 +3547,7 @@ fn spatial_unknown_construction_converts_with_the_flat_sketch_note() {
     wire["design"]["spatial_sketch_entities"] = json!([{
         "id":"test:design:spatial-sketch-entity#1","sketch":"test:design:spatial-sketch#1",
         "roles":[],"definition":{"kind":"free","value":{
-            "kind":"line","value":{"start":[0,0,0],"end":[1,0,0]}
+            "kind":"point","value":{"x":0.0,"y":0.0,"z":0.0}
         }}
     }]);
     let mut ir = crate::ir_wire::from_value(wire).unwrap();

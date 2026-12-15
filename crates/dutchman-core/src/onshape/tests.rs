@@ -234,8 +234,11 @@ fn several_regions_keep_their_boundaries_and_never_expand_to_the_whole_sketch() 
     let (wire, report) = read(&bytes);
     assert_eq!(kinds(&wire), ["sketch", "extrude"], "{:?}", report.losses());
     let profile = &wire["features"][1]["definition"]["value"]["value"]["profile"]["value"];
-    assert_eq!(profile["kind"], "sketch_regions");
-    assert_eq!(profile["value"]["regions"].as_array().unwrap().len(), 2);
+    assert_eq!(profile["kind"], "sketch_profiles");
+    assert_eq!(profile["value"]["profiles"], json!([0, 1]));
+    for boundary in wire["sketches"][0]["profiles"].as_array().unwrap() {
+        assert_eq!(boundary.as_array().unwrap().len(), 4);
+    }
 }
 
 #[test]
@@ -349,10 +352,18 @@ fn design_edge(name: &str) -> Value {
     json!({"entity":format!("test:design:sketch-entity#{name}")})
 }
 
-fn projected_regions(wire: &Value) -> &Vec<Value> {
-    wire["features"][1]["definition"]["value"]["value"]["profile"]["value"]["value"]["regions"]
-        .as_array()
-        .unwrap()
+fn projected_regions(wire: &Value) -> Vec<Value> {
+    let profile = &wire["features"][1]["definition"]["value"]["value"]["profile"]["value"];
+    if profile["kind"] == "sketch_profiles" {
+        return profile["value"]["profiles"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|index| json!({"kind":"loops","outer":index,"holes":[]}))
+            .collect();
+    }
+    assert_eq!(profile["kind"], "sketch_regions");
+    profile["value"]["regions"].as_array().unwrap().clone()
 }
 
 fn projected_boundary<'a>(wire: &'a Value, region: &Value) -> &'a Vec<Value> {
@@ -1855,8 +1866,8 @@ fn suppressed_features_and_variables_do_not_report_variable_loss() {
             assert_eq!(
                 wire["parameters"]
                     .as_array()
-                    .unwrap()
-                    .iter()
+                    .into_iter()
+                    .flatten()
                     .any(|p| p["id"] == "test:design:parameter#1"),
                 !suppress_variable
             );
