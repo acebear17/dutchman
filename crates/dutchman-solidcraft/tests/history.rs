@@ -6890,7 +6890,11 @@ fn overlapping_crossing_curves_keep_the_refusal() {
 
 /// A bow tie uses each curve once but intersects itself between curve endpoints.
 fn bow_tie_profile() -> Model {
-    let mut model = cube_with_history(10.0, first_profile(), None);
+    // State a region boundary so projection retains the loop whose crossings
+    // must be split, rather than selecting an unordered set of whole curves.
+    let profile = json!({"kind":"sketch_regions","value":{"sketch":SKETCH,
+        "regions":[{"kind":"loops","outer":0,"holes":[]}]}});
+    let mut model = cube_with_history(10.0, profile, None);
     let mut wire = dutchman_core::ir_wire::to_value(&model.ir).unwrap();
     wire["model"]["sketch_constraints"] = json!([]);
     wire["model"]["sketch_entities"] = json!([
@@ -12559,7 +12563,11 @@ fn split_through_all_cuts_match_the_symmetric_volume() {
         .iter()
         .filter(|f| f["operation"] == "cut")
         .collect();
-    assert_eq!(cuts.len(), 2, "{}", history_line(&report));
+    // The design projector canonicalizes two unbounded ends to one symmetric
+    // span. Require both its count and its direction, then compare the volume.
+    assert_eq!(cuts.len(), 1, "{}", history_line(&report));
+    assert_eq!(cuts[0]["extent"]["direction"], "symmetric");
+    assert_eq!(cuts[0]["extent"]["through_all"], true);
     if let Some(cli) = two_sided_split_cli() {
         let actual = volumes(&cli, &written(&model).0);
         let expected = volumes(&cli, &written(&equivalent).0);
@@ -25382,12 +25390,12 @@ fn body_mirror_outputs_name_consumed_generated_boolean_tools() {
         json!({"id":"f3d:model:feature#4", "ordinal":3, "name":"Join cubes", "suppressed":false,
             "definition":{"kind":"operation", "value":{"kind":"combine", "value":{
                 "operands":{"target":cube_body(), "tools":{"kind":"generated", "value":{
-                    "bodies":[{"feature":"f3d:model:feature#3", "local_id":"reflected"}], "native":"Synthetic mirror output"}}},
+                    "bodies":[{"feature":"f3d:model:feature#3", "local_id":"synthetic:mirror:body#0"}], "native":"Synthetic mirror output"}}},
                 "op":"join", "keep_tools":false, "destination":"target_component"}}},
             "outputs":["synthetic:cube:body#0"], "dependencies":[], "source_properties":{}, "source_content":[]}),
     ]);
     wire["model"]["feature_result_topologies"] = json!([{"id":"synthetic:history-result:state#0",
-        "output_of":"f3d:model:feature#3", "members":[{"kind":"body", "id":"reflected"}]}]);
+        "output_of":"f3d:model:feature#3", "members":[{"kind":"body", "id":"synthetic:mirror:body#0"}]}]);
     model.ir = common::legacy::from_str(&wire.to_string()).unwrap();
     let (document, report) = convert(
         &model,
@@ -28381,6 +28389,10 @@ fn inventor_fixture_geometry_survives_history_planning() {
 /// Synthetic input face on a cube, partitioned by a datum plane; the stored final
 /// solid deliberately has the same volume, because splitting faces removes no material.
 fn datum_split_face() -> Model {
+    cube_model(&datum_split_face_wire())
+}
+
+fn datum_split_face_wire() -> Value {
     let mut wire = face_wire_with_history(true, |definition| {
         *definition = json!({"kind": "split_face", "value": {
             "method": {"kind": "surface_intersection", "extend": true},
@@ -28404,7 +28416,7 @@ fn datum_split_face() -> Model {
             "normal": {"x": 1.0, "y": 0.0, "z": 0.0},
             "u_axis": {"x": 0.0, "y": 1.0, "z": 0.0}}}}}}),
     );
-    cube_model(&wire)
+    wire
 }
 
 #[test]
@@ -28757,7 +28769,8 @@ fn split_face_line(report: &Report) -> String {
 #[test]
 fn a_split_face_that_cannot_be_mapped_is_left_out_and_the_history_continues() {
     let model = datum_split_face();
-    let mut wire = dutchman_core::ir_wire::to_value(&model.ir).unwrap();
+    // Edit the original rows: projected sketches can have no whole-loop profiles.
+    let mut wire = datum_split_face_wire();
     wire["model"]["features"]
         .as_array_mut()
         .unwrap()
