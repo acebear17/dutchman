@@ -60,6 +60,9 @@ pub(super) fn resolve(
     let folder = input_folder(input);
     let wire = products::occurrences(&model.ir.model).map_err(Error::Assembly)?;
     let rows = wire.as_array().map_or(&[][..], Vec::as_slice);
+    if joints.is_empty() && is_lone_body(rows, objects) {
+        return Ok(None);
+    }
     let mut external = ExternalParts::new();
     let mut selected_parts = BTreeMap::new();
     let mut files: BTreeMap<PathBuf, Result<Model, (Stage, String)>> = BTreeMap::new();
@@ -258,6 +261,30 @@ pub(super) fn resolve(
         }
     }
     Ok(assembly)
+}
+
+/// Whether the document places nothing but one PartDesign Body at its own origin: no
+/// container, link, array, or second Body. cadmpeg states every Body as an occurrence of the
+/// document, but a file holding a single one is a part; there is nothing to assemble. A Body
+/// with a stated pose away from the origin stays placed, because that pose is not in its shape.
+fn is_lone_body(rows: &[Value], objects: &[Value]) -> bool {
+    let [row] = rows else {
+        return false;
+    };
+    let is_body = row
+        .get("native_ref")
+        .and_then(Value::as_str)
+        .is_some_and(|id| {
+            objects.iter().any(|object| {
+                object.get("id").and_then(Value::as_str) == Some(id)
+                    && object.get("type_name").and_then(Value::as_str) == Some("PartDesign::Body")
+            })
+        });
+    is_body
+        && scope(row) == Some("local")
+        && row.pointer("/parent/kind").and_then(Value::as_str) == Some("root")
+        && row.get("link").is_none()
+        && transform(row).is_ok_and(|placed| placed == IDENTITY)
 }
 
 /// Select the linked definition, never the other objects in the same document. Definition
@@ -1290,5 +1317,83 @@ mod linked_bodies {
         assert!(placed(&document).contains(&"c#Body"));
         assert!(!placed(&document).contains(&"c#Body001"));
         assert_eq!(owner(&document, "Pad2"), Some("d#Body"));
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+mod lone_body {
+    use serde_json::json;
+
+    use super::*;
+
+    fn objects() -> Vec<Value> {
+        vec![
+            json!({"id": "o#Body", "type_name": "PartDesign::Body"}),
+            json!({"id": "o#Body001", "type_name": "PartDesign::Body"}),
+            json!({"id": "o#Part", "type_name": "App::Part"}),
+            json!({"id": "o#Link", "type_name": "App::Link"}),
+        ]
+    }
+
+    fn row(id: &str, native: &str, parent: Value) -> Value {
+        json!({
+            "id": id, "native_ref": native, "ordinal": 0, "scale": [1, 1, 1],
+            "transform": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]],
+            "prototype": {"kind": "local", "definition": format!("d#{native}")},
+            "parent": parent})
+    }
+
+    fn root() -> Value {
+        json!({"kind": "root"})
+    }
+
+    #[test]
+    fn a_file_with_one_body_is_a_part() {
+        assert!(is_lone_body(&[row("c#Body", "o#Body", root())], &objects()));
+    }
+
+    #[test]
+    fn two_placed_bodies_are_an_assembly() {
+        let rows = [
+            row("c#Body", "o#Body", root()),
+            row("c#Body001", "o#Body001", root()),
+        ];
+        assert!(!is_lone_body(&rows, &objects()));
+    }
+
+    #[test]
+    fn a_body_inside_an_app_part_is_an_assembly() {
+        let rows = [
+            row("c#Part", "o#Part", root()),
+            row(
+                "c#Body",
+                "o#Body",
+                json!({"kind": "occurrence", "occurrence": "c#Part"}),
+            ),
+        ];
+        assert!(!is_lone_body(&rows, &objects()));
+    }
+
+    #[test]
+    fn a_link_to_a_body_is_an_assembly() {
+        let mut link = row("c#Link", "o#Link", root());
+        link["link"] = json!({"members": []});
+        assert!(!is_lone_body(&[link], &objects()));
+        let mut body = row("c#Body", "o#Body", root());
+        body["link"] = json!({"members": []});
+        assert!(!is_lone_body(&[body], &objects()));
+    }
+
+    #[test]
+    fn a_body_placed_away_from_the_origin_stays_placed() {
+        let mut body = row("c#Body", "o#Body", root());
+        body["transform"] = json!([[1, 0, 0, 5], [0, 1, 0, 0], [0, 0, 1, 0]]);
+        assert!(!is_lone_body(&[body], &objects()));
+    }
+
+    #[test]
+    fn nothing_placed_is_not_a_lone_body() {
+        assert!(!is_lone_body(&[], &objects()));
     }
 }
