@@ -1572,52 +1572,6 @@ fn enclose_outside(
     let refused =
         "an outside cut has no finite bounds inside SolidCraft size limits; not supported yet";
     let sketch = ctx.sketches.get(sketch_id).cloned().ok_or(refused)?;
-    let mut low_u = f64::INFINITY;
-    let mut low_v = f64::INFINITY;
-    let mut high_u = f64::NEG_INFINITY;
-    let mut high_v = f64::NEG_INFINITY;
-    let mut low = [f64::INFINITY; 3];
-    let mut high = [f64::NEG_INFINITY; 3];
-    for point in points {
-        for ((lo, hi), value) in low.iter_mut().zip(&mut high).zip(point) {
-            if !value.is_finite() {
-                return Err(refused.to_owned());
-            }
-            *lo = lo.min(value);
-            *hi = hi.max(value);
-        }
-        let [px, py, pz] = point;
-        let [ox, oy, oz] = sketch.origin;
-        let delta = [px - ox, py - oy, pz - oz];
-        let u = dot(delta, sketch.x_dir);
-        let v = dot(delta, sketch.y_dir);
-        low_u = low_u.min(u);
-        high_u = high_u.max(u);
-        low_v = low_v.min(v);
-        high_v = high_v.max(v);
-    }
-    let diagonal = low
-        .iter()
-        .zip(high)
-        .fold(0.0_f64, |d, (lo, hi)| d.hypot(hi - lo));
-    let span = if margin < 1.0 {
-        (high_u - low_u).max(high_v - low_v)
-    } else {
-        diagonal
-    };
-    let pad = (span * margin).max(1.0);
-    if ![low_u, low_v, high_u, high_v, pad]
-        .iter()
-        .all(|v| v.is_finite())
-    {
-        return Err(refused.to_owned());
-    }
-    let corners = [
-        [low_u - pad, low_v - pad],
-        [high_u + pad, low_v - pad],
-        [high_u + pad, high_v + pad],
-        [low_u - pad, high_v + pad],
-    ];
     let mut entities: Vec<Value> = ctx
         .arena("sketch_entities")
         .iter()
@@ -1649,6 +1603,75 @@ fn enclose_outside(
             return Err("an outside cut profile is not resolved; not supported yet".to_owned());
         }
     }
+    let id = ctx.id();
+    let copy = enclosed_sketch(
+        id,
+        (sketch.origin, sketch.x_dir, sketch.y_dir),
+        entities,
+        points,
+        margin,
+    )?;
+    ctx.extra.push(copy);
+    Ok(id)
+}
+
+fn enclosed_sketch(
+    id: u64,
+    frame: ([f64; 3], [f64; 3], [f64; 3]),
+    mut entities: Vec<Value>,
+    points: Vec<[f64; 3]>,
+    margin: f64,
+) -> Result<Value, String> {
+    let refused =
+        "an outside cut has no finite bounds inside SolidCraft size limits; not supported yet";
+    let (origin, x, y) = frame;
+    let profile_entities = entities.clone();
+    let mut low_u = f64::INFINITY;
+    let mut low_v = f64::INFINITY;
+    let mut high_u = f64::NEG_INFINITY;
+    let mut high_v = f64::NEG_INFINITY;
+    let mut low = [f64::INFINITY; 3];
+    let mut high = [f64::NEG_INFINITY; 3];
+    for point in points {
+        for ((lo, hi), value) in low.iter_mut().zip(&mut high).zip(point) {
+            if !value.is_finite() {
+                return Err(refused.to_owned());
+            }
+            *lo = lo.min(value);
+            *hi = hi.max(value);
+        }
+        let [px, py, pz] = point;
+        let [ox, oy, oz] = origin;
+        let delta = [px - ox, py - oy, pz - oz];
+        let u = dot(delta, x);
+        let v = dot(delta, y);
+        low_u = low_u.min(u);
+        high_u = high_u.max(u);
+        low_v = low_v.min(v);
+        high_v = high_v.max(v);
+    }
+    let diagonal = low
+        .iter()
+        .zip(high)
+        .fold(0.0_f64, |d, (lo, hi)| d.hypot(hi - lo));
+    let span = if margin < 1.0 {
+        (high_u - low_u).max(high_v - low_v)
+    } else {
+        diagonal
+    };
+    let pad = (span * margin).max(1.0);
+    if ![low_u, low_v, high_u, high_v, pad]
+        .iter()
+        .all(|v| v.is_finite())
+    {
+        return Err(refused.to_owned());
+    }
+    let corners = [
+        [low_u - pad, low_v - pad],
+        [high_u + pad, low_v - pad],
+        [high_u + pad, high_v + pad],
+        [low_u - pad, high_v + pad],
+    ];
     for (a, b) in corners.iter().zip(corners.iter().cycle().skip(1)).take(4) {
         let [u, v] = *a;
         let [end_u, end_v] = *b;
@@ -1661,25 +1684,19 @@ fn enclose_outside(
     {
         return Err(refused.to_owned());
     }
-    let id = ctx.id();
-    let (mut copy, _) = super::sketch::synthesized(
-        id,
-        "Outside cut region",
-        (sketch.origin, sketch.x_dir, sketch.y_dir),
-        &entities,
-    )?;
+    let (mut copy, _) = super::sketch::synthesized(id, "Outside cut region", frame, &entities)?;
     if let Some(fields) = copy.as_object_mut() {
         fields.insert(
             OUTSIDE_BOUNDS.to_owned(),
             json!({
-                "origin": sketch.origin, "x": sketch.x_dir, "y": sketch.y_dir,
+                "origin": origin, "x": x, "y": y,
+                "entities": profile_entities, "margin": margin,
                 "low": [low_u - pad, low_v - pad],
                 "high": [high_u + pad, high_v + pad],
             }),
         );
     }
-    ctx.extra.push(copy);
-    Ok(id)
+    Ok(copy)
 }
 
 /// Prefer a complete recorded polyhedral input; curved or missing caches use a
@@ -1795,5 +1812,120 @@ mod outside_tests {
             unresolved.contains("profile is not resolved"),
             "{unresolved}"
         );
+    }
+}
+
+/// Rebuild only the auxiliary rectangle; preserve the selected profile and frame.
+pub(crate) fn rebuild_outside(
+    history: &mut super::History,
+    at: usize,
+    bodies: &[crate::verify::Placed],
+) -> Result<(), String> {
+    let refused = "the outside cut region could not be rebuilt";
+    let cut = history.features.get(at).ok_or(refused)?;
+    let bounds = cut.get(OUTSIDE_BOUNDS).ok_or(refused)?;
+    let read = |key: &str| -> Result<[f64; 3], String> {
+        serde_json::from_value(bounds.get(key).cloned().ok_or(refused)?)
+            .map_err(|_| refused.to_owned())
+    };
+    let frame = (read("origin")?, read("x")?, read("y")?);
+    let entities = serde_json::from_value(bounds.get("entities").cloned().ok_or(refused)?)
+        .map_err(|_| refused.to_owned())?;
+    let margin = bounds
+        .get("margin")
+        .and_then(Value::as_f64)
+        .ok_or(refused)?;
+    let sketch = cut.get("sketch").and_then(Value::as_u64).ok_or(refused)?;
+    if bodies.is_empty() || bodies.len() > 10_000 {
+        return Err(refused.to_owned());
+    }
+    let mut points = Vec::new();
+    for body in bodies {
+        let center = body.center.ok_or(refused)?;
+        let lengths = body.lengths.ok_or(refused)?;
+        for sx in [-0.5, 0.5] {
+            for sy in [-0.5, 0.5] {
+                for sz in [-0.5, 0.5] {
+                    let mut point = center;
+                    for ((value, length), sign) in point.iter_mut().zip(lengths).zip([sx, sy, sz]) {
+                        *value += length * sign;
+                    }
+                    points.push(point);
+                }
+            }
+        }
+    }
+    let mut copy = enclosed_sketch(sketch, frame, entities, points, margin)?;
+    let bounds = copy
+        .as_object_mut()
+        .and_then(|fields| fields.remove(OUTSIDE_BOUNDS))
+        .ok_or(refused)?;
+    let target = history
+        .features
+        .iter_mut()
+        .find(|feature| feature.get("id").and_then(Value::as_u64) == Some(sketch))
+        .ok_or(refused)?;
+    *target = copy;
+    let cut = history
+        .features
+        .get_mut(at)
+        .and_then(Value::as_object_mut)
+        .ok_or(refused)?;
+    cut.insert(OUTSIDE_BOUNDS.to_owned(), bounds);
+    Ok(())
+}
+
+#[cfg(test)]
+mod measured_outside_tests {
+    use super::*;
+
+    #[test]
+    fn rebuild_measured_rectangle_preserves_profile_and_limits() {
+        let frame = ([0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+        let entities = vec![
+            json!({"id":"island", "geometry":{"kind":"circle", "center":{"u":0.0,"v":0.0},"radius":1.0}}),
+        ];
+        let original =
+            enclosed_sketch(1, frame, entities.clone(), vec![[-2.0; 3], [2.0; 3]], 0.01).unwrap();
+        let cut = json!({"id":2,"sketch":1, OUTSIDE_BOUNDS:original[OUTSIDE_BOUNDS]});
+        let mut history = super::super::History {
+            features: vec![original, cut],
+            ..Default::default()
+        };
+        let body = crate::verify::Placed {
+            center: Some([10.0; 3]),
+            lengths: Some([8.0; 3]),
+            size: None,
+            volume: None,
+            faces: None,
+        };
+        assert_eq!(
+            crate::verify::outside_contained(
+                &history.features[1][OUTSIDE_BOUNDS],
+                None,
+                Some(&[body]),
+                None
+            ),
+            Err(crate::verify::OUTSIDE_TOO_SMALL.to_owned())
+        );
+        rebuild_outside(&mut history, 1, &[body]).unwrap();
+        assert!(crate::verify::outside_contained(
+            &history.features[1][OUTSIDE_BOUNDS],
+            None,
+            Some(&[body]),
+            None
+        )
+        .is_ok());
+        assert_eq!(
+            history.features[1][OUTSIDE_BOUNDS]["entities"],
+            json!(entities)
+        );
+        let oversized = crate::verify::Placed {
+            center: Some([1e10; 3]),
+            ..body
+        };
+        let before = history.features.clone();
+        assert!(rebuild_outside(&mut history, 1, &[oversized]).is_err());
+        assert_eq!(history.features, before);
     }
 }

@@ -31021,3 +31021,57 @@ fn several_start_faces_require_the_same_stated_oriented_plane() {
         }
     }
 }
+
+/// Reuse a synthetic island profile for a second outside cut. No recorded result
+/// is added: the intermediate cut must prove containment from replayed inputs.
+fn consecutive_outside_fixture(symmetric: bool, mismatch: bool) -> Model {
+    let model = outside_cut_replay_fixture("revolve", false, false, mismatch);
+    let mut wire = serde_json::to_value(&model.ir).unwrap();
+    let features = wire["design"]["features"].as_array_mut().unwrap();
+    let mut second = features
+        .iter()
+        .find(|f| f["id"] == "synthetic:outside:feature#cut")
+        .unwrap()
+        .clone();
+    second["id"] = json!("synthetic:outside:feature#second");
+    second["name"] = json!("Second outside cut");
+    second["ordinal"] = json!(second["ordinal"].as_u64().unwrap() + 1);
+    if symmetric {
+        second["definition"]["operation"]["value"]["span"] =
+            json!({"kind":"symmetric","limit":{"kind":"through_all"}});
+    }
+    features.push(second);
+    Model {
+        ir: dutchman_core::ir_wire::from_value(wire).unwrap(),
+        ..model
+    }
+}
+
+#[test]
+fn solidcraft_keeps_consecutive_through_all_outside_cuts() {
+    let Some(cli) = solidcraft() else { return };
+    let model = consecutive_outside_fixture(false, false);
+    assert_outside_replay(&cli, &model, 5, 360.0);
+}
+
+#[test]
+fn solidcraft_keeps_consecutive_symmetric_outside_cuts() {
+    let Some(cli) = solidcraft() else { return };
+    let model = consecutive_outside_fixture(true, false);
+    assert_outside_replay(&cli, &model, 5, 360.0);
+}
+
+#[test]
+fn solidcraft_refuses_consecutive_outside_cuts_with_a_different_final_body() {
+    let Some(cli) = solidcraft() else { return };
+    let model = consecutive_outside_fixture(false, true);
+    let (_, report) = written_with(&model, &outside_replay_writer(&cli));
+    assert!(
+        format!("{report:?}").contains("outside cut is not proved"),
+        "{report:?}"
+    );
+    assert!(
+        !history_line(&report).starts_with("5 of 5 features rebuilt"),
+        "{report:?}"
+    );
+}

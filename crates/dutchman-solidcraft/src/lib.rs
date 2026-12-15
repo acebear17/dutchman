@@ -843,7 +843,7 @@ impl SolidCraftWriter {
                     .map_err(|_| "result verification is unavailable".to_owned())?;
                 let prefix = through_last(history, &[id]);
                 let prefix = prefix.as_ref().unwrap_or(history);
-                let mut contained = || {
+                let mut contained = |history: &mut history::History| {
                     let started = dutchman_core::time::Instant::now();
                     let proof =
                         self.outside_contained(model, history, id, step, cli.clone(), containment);
@@ -852,7 +852,7 @@ impl SolidCraftWriter {
                 };
                 if !final_state && !history.stored_bodies.contains_key(&id) {
                     if outside {
-                        return contained();
+                        return contained(history);
                     }
                     return Err("no recorded result body at this step".to_owned());
                 }
@@ -872,7 +872,7 @@ impl SolidCraftWriter {
                         Ok(verify::Outcome::Unverified(why)) => {
                             // A recorded body outranks containment, so it must not be skipped.
                             if outside && !history.stored_bodies.contains_key(&id) {
-                                contained()
+                                contained(history)
                             } else {
                                 Err(why)
                             }
@@ -937,7 +937,7 @@ impl SolidCraftWriter {
     fn outside_contained(
         &self,
         model: &Model,
-        history: &history::History,
+        history: &mut history::History,
         id: u64,
         step: &str,
         cli: std::sync::Arc<dyn evaluator::SolidCraftEvaluator>,
@@ -962,12 +962,31 @@ impl SolidCraftWriter {
         if let verify::Outcome::Differs(why) | verify::Outcome::Unverified(why) = outcome {
             return Err(why);
         }
-        verify::outside_contained(
+        let proof = verify::outside_contained(
             bounds,
             cut.get(history::OUTSIDE_TARGETS),
             bodies.as_deref(),
             names.as_deref(),
-        )?;
+        );
+        match proof {
+            Err(why) if why == verify::OUTSIDE_TOO_SMALL => {
+                history::rebuild_outside(
+                    history,
+                    at,
+                    bodies
+                        .as_deref()
+                        .ok_or("the outside cut has no measured input body")?,
+                )?;
+                let cut = history.features.get(at).ok_or(missing)?;
+                verify::outside_contained(
+                    cut.get(history::OUTSIDE_BOUNDS).ok_or(missing)?,
+                    cut.get(history::OUTSIDE_TARGETS),
+                    bodies.as_deref(),
+                    names.as_deref(),
+                )?;
+            }
+            other => other?,
+        }
         let mut prefix = history.clone();
         prefix.features.truncate(at.saturating_add(1));
         let design = self
