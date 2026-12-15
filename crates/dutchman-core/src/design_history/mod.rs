@@ -48,6 +48,8 @@ mod parameters;
 mod pattern;
 mod plane;
 mod primitive;
+#[cfg(feature = "onshape")]
+mod reference;
 pub mod retention;
 mod sheet;
 mod sketch;
@@ -324,6 +326,10 @@ fn project_design(ir: &CadIr, design: &Value, report: &mut Report) -> Option<(Va
             return None;
         }
     };
+    #[cfg(feature = "onshape")]
+    {
+        plan.references = reference::references(ir, &plan.features);
+    }
     let outputs_index = states::StateIndex::new(ir);
     plan.datum_inputs = plan
         .order
@@ -613,6 +619,7 @@ fn project_design(ir: &CadIr, design: &Value, report: &mut Report) -> Option<(Va
 /// The history the design states, ahead of any row.
 struct Plan {
     design: Value,
+    references: BTreeMap<String, Result<String, String>>,
     spatial_profiles: spatial_profiles::Profiles,
     input_topologies: Vec<Value>,
     proven_joins: BTreeMap<String, String>,
@@ -708,6 +715,7 @@ impl Plan {
             proven_joins: BTreeMap::new(),
             datum_inputs: BTreeSet::new(),
             unevaluated_blends: BTreeSet::new(),
+            references: BTreeMap::new(),
             result_topologies: Vec::new(),
             positions,
             order,
@@ -977,6 +985,16 @@ impl Plan {
             Some(reason) => Err(reason),
             None if kind(operation) == Some("datum") => datum::project_in(feature, self)
                 .map(|projected| (projected, datum_dependencies.clone())),
+            None if self.references.contains_key(id) => self
+                .references
+                .get(id)
+                .ok_or_else(|| "the linked design is missing".to_owned())
+                .and_then(|value| {
+                    value
+                        .as_ref()
+                        .map(|_| (json!({"kind":"stored_geometry","value":{}}), Vec::new()))
+                        .map_err(Clone::clone)
+                }),
             None => ops::project(&normalized, id, self, sketches, binder),
         };
         // The parameters a projected row's dimensions bound are named on it, so the source's
@@ -993,7 +1011,21 @@ impl Plan {
                 );
             }
         }
+        let linked = built
+            .is_ok()
+            .then(|| self.references.get(id))
+            .flatten()
+            .and_then(|value| value.as_ref().ok());
         out.operation_feature(header, operation, built, report);
+        if let (Some(reference), Some(properties)) = (
+            linked,
+            out.features
+                .last_mut()
+                .and_then(|row| row.get_mut("source_properties"))
+                .and_then(Value::as_object_mut),
+        ) {
+            properties.insert("design_reference".into(), json!(reference));
+        }
         if kind(operation) == Some("datum") {
             if let Some(row) = out.features.last_mut() {
                 set_dependencies(row, &datum_dependencies);
