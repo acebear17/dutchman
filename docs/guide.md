@@ -1952,3 +1952,12 @@ When a source explicitly targets all bodies for a join, cut or sweep, we keep
 that operation editable using every body in its part before the feature.
 An explicit sweep body list still needs SolidCraft 0.60 or newer; unsupported
 target forms keep the original geometry with a named reason.
+
+Explicit diagnostic memory limits must fit in 64-bit bytes. Limits above installed
+RAM are accepted unchanged: they are ceilings, not allocations. CLI `--memory-limit`
+uses decimal GB, accepts fractions, and truncates fractional bytes; values below
+one byte, zero, negatives, and nonfinite values are refused. MCP `memory_limit_mb`
+requires a whole number of at least 1 MiB; `memory_mb` requires at least 256 MiB.
+Neither alias wins: supplying both non-null values is refused with
+"Choose memory_mb or memory_limit_mb, not both", even if they agree.
+Errors name the option so you can choose a smaller or supported value.
