@@ -3381,6 +3381,7 @@ pub(crate) fn prove_blends(
                 let why = if outside {
                     match fit {
                         Ok(infer::Fit::Matches(_)) => None,
+                        Ok(infer::Fit::Exhausted(why)) => Some(why),
                         Ok(infer::Fit::Differs(why)) | Err(why) => Some(format!(
                             "an outside cut is not proved against the recorded result or final solid; not supported yet: {why}"
                         )),
@@ -3389,6 +3390,7 @@ pub(crate) fn prove_blends(
                 } else {
                     match fit {
                     Ok(infer::Fit::Matches(_)) => None,
+                    Ok(infer::Fit::Exhausted(why)) => Some(why),
                     Ok(infer::Fit::Differs(why)) => Some(format!("its reduced to-shape sweep differs from the source result: {why}")),
                     Ok(infer::Fit::Unknown) | Err(_) => Some("its reduced to-shape sweep needs a verified source checkpoint or final body".to_owned()),
                 }
@@ -3431,6 +3433,7 @@ pub(crate) fn prove_blends(
                         deviation.max
                     ))
                 }
+                infer::Fit::Exhausted(why) => Some(why),
                 infer::Fit::Differs(why) => Some(format!(
                     "a face extrude on an imported base is not supported yet without a matching source result check: {why}"
                 )),
