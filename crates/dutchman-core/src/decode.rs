@@ -2553,11 +2553,8 @@ pub fn omit_bodies(
             .bodies
             .retain(|body| !failed.contains(body.as_str()));
     }
-    for configuration in &mut ir.model.configurations {
-        if let Some(bodies) = &mut configuration.bodies {
-            bodies.retain(|body| !failed.contains(body.as_str()));
-        }
-    }
+    // Configuration membership lives in the design layer's stored states, not in body lists
+    // on the model, so there is no configuration list to prune here.
     ir.model
         .appearance_bindings
         .retain(|binding| match &binding.target.entity {
