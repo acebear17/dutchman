@@ -21,7 +21,7 @@ translated.
 
 Errors about a design's link record, the report attachment, handing a design to Dutchman or
 another Dutchman instance, and opening a design in SolidCraft also have catalog entries in both
-languages and are still shown in English. The paths, program names and system reasons inside
+languages and are still shown in English. The paths, program names, and system reasons inside
 them are not translated.
 
 `python3 scripts/check-german-ui.py` walks the GUI Rust source for literal widget
