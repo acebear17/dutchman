@@ -107,22 +107,48 @@ pub(super) fn order(design: &Value) -> Result<Order, String> {
                         modelling.push(*id);
                     }
                 }
-                let only = match modelling.as_slice() {
-                    [only] => *only,
-                    [] => *timelines.first().ok_or_else(|| format!(
-                        "the scope has {} root containers and only one timeline is projected",
-                        roots.len()
-                    ))?,
-                    [_, extra, ..] => return Err(format!(
-                        "the extra root {extra} carries body-producing or unsupported features; multiple modeling timelines are not supported yet"
-                    )),
+                // The first modeling root is the editable history. A further modeling root
+                // builds bodies of its own that this history cannot interleave yet: its
+                // features are refused, so the history keeps the prefix before them and the
+                // source's bodies, these included, come through the import.
+                let (only, extra) = match modelling.as_slice() {
+                    [only, rest @ ..] => (*only, rest.to_vec()),
+                    [] => (
+                        *timelines.first().ok_or_else(|| {
+                            format!(
+                                "the scope has {} root containers and only one timeline is projected",
+                                roots.len()
+                            )
+                        })?,
+                        Vec::new(),
+                    ),
                 };
                 if let Some(start) = timeline(&containers, only, 0, &mut flat)? {
                     rolled_back.extend(flat.members.iter().skip(first + start).cloned());
                 }
                 for id in timelines.into_iter().filter(|id| *id != only) {
-                    if timeline(&containers, id, 0, &mut flat)?.is_some() {
-                        return Err(format!("the side root {id} is rolled back"));
+                    let start = flat.members.len();
+                    let rollback = timeline(&containers, id, 0, &mut flat)?;
+                    if !extra.contains(&id) {
+                        if rollback.is_some() {
+                            return Err(format!("the side root {id} is rolled back"));
+                        }
+                        continue;
+                    }
+                    // Its sketches, structural nodes and datums build no body: they keep
+                    // their place, so an independently placed sketch stays a reference.
+                    for member in flat.members.get(start..).unwrap_or_default() {
+                        if features
+                            .get(member.as_str())
+                            .is_some_and(|f| builds_no_body(f))
+                        {
+                            continue;
+                        }
+                        flat.refusals.entry(member.clone()).or_insert_with(|| {
+                            format!(
+                                "it belongs to the second modeling root {id}; more than one modeling timeline is not supported yet, so that root's bodies are imported"
+                            )
+                        });
                     }
                 }
                 for id in groups {
@@ -171,20 +197,26 @@ fn side_root(
             member(entry).ok_or_else(|| format!("a member of {id} is malformed"))?;
         independent &= match what {
             "container" => side_root(containers, features, target, depth + 1, seen)?,
-            "feature" => features.get(target).is_some_and(|feature| {
-                let operation = feature.pointer("/definition/operation");
-                independent_group_feature(feature)
-                    || operation.is_some_and(|operation| {
-                        kind(operation) == Some("datum")
-                            || (kind(operation) == Some("sheet_metal")
-                                && kind(payload(operation).get("kind").unwrap_or(&Value::Null))
-                                    == Some("flat_pattern"))
-                    })
-            }),
+            "feature" => features
+                .get(target)
+                .is_some_and(|feature| builds_no_body(feature)),
             _ => false,
         };
     }
     Ok(independent)
+}
+
+/// Whether a feature provably builds no body: a sketch owner, a structural node, a datum or a
+/// flat pattern. Unknown operations are never assumed harmless.
+fn builds_no_body(feature: &Value) -> bool {
+    let operation = feature.pointer("/definition/operation");
+    independent_group_feature(feature)
+        || operation.is_some_and(|operation| {
+            kind(operation) == Some("datum")
+                || (kind(operation) == Some("sheet_metal")
+                    && kind(payload(operation).get("kind").unwrap_or(&Value::Null))
+                        == Some("flat_pattern"))
+        })
 }
 
 #[derive(Default)]

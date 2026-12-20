@@ -1768,20 +1768,50 @@ fn a_timeline_beside_a_group_of_sections_projects_the_timeline_then_the_sections
     assert!(!codes(&report).contains(&CODE_DECLINED.to_owned()));
 }
 
-#[test]
-fn two_modelling_timelines_in_one_scope_are_declined() {
+/// `timeline_beside_section_group`, with the second root turned into a modeling timeline: a
+/// second body container whose feature builds a body of its own.
+fn two_modeling_roots() -> Value {
     let ir = timeline_beside_section_group(Vec::new());
     let mut wire = crate::ir_wire::to_value(&ir).unwrap();
     wire["design"]["containers"][1] = json!({"kind": "ordered", "value": {"id": SECTIONS,
-        "kind": "timeline", "members": [{"kind": "feature", "value": feature_id(2)}],
+        "kind": "body", "members": [{"kind": "feature", "value": feature_id(2)}],
         "folders": [], "rollback": {"kind": "end"}}});
-    wire["design"]["features"][0]["definition"]["operation"] =
-        json!({"kind": "extrude", "value": {}});
     wire["design"]["features"][1]["definition"]["operation"] =
-        json!({"kind": "extrude", "value": {}});
-    let error = super::timeline::order(&wire["design"]).err().unwrap();
-    assert!(error.contains(SECTIONS), "{error}");
-    assert!(error.contains("extra root"), "{error}");
+        extrude(2, Some(blind(3.0)), new_body());
+    wire
+}
+
+#[test]
+fn a_second_modeling_root_is_refused_by_feature_after_the_first_root() {
+    let wire = two_modeling_roots();
+    let order = super::timeline::order(&wire["design"]).unwrap();
+    assert_eq!(order.members, [feature_id(1), feature_id(2)]);
+    assert!(!order.refusals.contains_key(&feature_id(1)));
+    let reason = &order.refusals[&feature_id(2)];
+    assert!(reason.contains(SECTIONS), "{reason}");
+    assert!(reason.contains("second modeling root"), "{reason}");
+    assert!(reason.contains("imported"), "{reason}");
+}
+
+#[test]
+fn a_second_modeling_root_keeps_the_first_roots_editable_prefix() {
+    let mut ir = crate::ir_wire::from_str(&two_modeling_roots().to_string()).unwrap();
+    let mut report = Report::default();
+    // The design is no longer declined whole: the first root's block stays editable and the
+    // second root's feature is refused by name, so its body comes through the import.
+    let written = project(&mut ir, &mut report).unwrap();
+    assert_eq!(written.unprojected, 1);
+    assert!(!codes(&report).contains(&CODE_DECLINED.to_owned()));
+    let rows = rows(&ir);
+    assert!(rows
+        .iter()
+        .any(|row| row["id"] == feature_id(1)
+            && operation(row)["value"]["projection_reason"].is_null()));
+    let refused = rows.iter().find(|row| row["id"] == feature_id(2)).unwrap();
+    let reason = operation(refused)["value"]["projection_reason"]
+        .as_str()
+        .unwrap();
+    assert!(reason.contains("second modeling root"), "{reason}");
 }
 
 fn defined_entity(n: u32, form: Value, solved: Option<Value>) -> Value {
@@ -3240,15 +3270,18 @@ fn sheet_metal_side_roots_keep_the_main_timeline() {
     assert_eq!(order.members, ["base", "flat-feature", "folder"]);
     assert!(order.refusals.is_empty());
 
-    // A modelling operation hidden beneath an innocuous root name is not skipped.
+    // A modelling operation hidden beneath an innocuous root name is not skipped: the root
+    // is a second modeling root, and its features are refused after the main timeline.
     design["features"]
         .as_array_mut()
         .unwrap()
         .last_mut()
         .unwrap()["definition"]["operation"] = json!({"kind":"extrude","value":{}});
-    let error = super::timeline::order(&design).err().unwrap();
-    assert!(error.contains("cut-list"), "{error}");
-    assert!(error.contains("body-producing"), "{error}");
+    let order = super::timeline::order(&design).unwrap();
+    assert_eq!(order.members, ["base", "flat-feature", "folder"]);
+    let reason = &order.refusals["folder"];
+    assert!(reason.contains("cut-list"), "{reason}");
+    assert!(reason.contains("second modeling root"), "{reason}");
 }
 
 #[test]

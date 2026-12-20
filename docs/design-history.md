@@ -180,6 +180,13 @@ snapshot-only inputs use an unordered group rather than inventing a recipe.
 When a synthetic producer explicitly clears its outputs, its previous tool and
 after-feature checkpoints must also be removed; unrelated checkpoints remain.
 
+A scope with a second modeling root (a second body container with body-producing
+features, such as a second FreeCAD PartDesign body) keeps the first modeling root as
+its editable history. Each feature of a later modeling root is refused by name, so
+the history keeps the prefix before it and the source's bodies, that root's included,
+come through the import and stay visible. A root that only holds sketches, datums or
+a flat pattern still follows the main timeline without a refusal.
+
 Sketch dimensions become editable parameter references only when the design holds
 one matching parameter with a finite numeric value. A missing or unresolved value
 keeps the dimension as a native relation instead of inventing a usable dimension.

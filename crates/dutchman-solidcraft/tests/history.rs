@@ -19956,9 +19956,14 @@ fn cc0_freecad_subshape_binder_keeps_the_earlier_pad() {
                 .sum::<f64>(),
             9000.0
         );
-        assert!(visible
+        // The imported solids keep the names of the source's two PartDesign bodies, so the
+        // second modeling root's body is recognizable beside the first.
+        let mut names: Vec<_> = visible
             .iter()
-            .all(|b| b["name"].as_str().unwrap().starts_with("F16b")));
+            .map(|b| b["name"].as_str().unwrap())
+            .collect();
+        names.sort_unstable();
+        assert_eq!(names, ["Body", "SecondBody"]);
         assert!(bodies.iter().all(|b| b["visible"] == true));
         assert_eq!(replay[0]["name"], "Body1");
         assert_eq!(results[1]["bodies"], 2);
