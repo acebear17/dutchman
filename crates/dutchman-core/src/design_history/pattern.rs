@@ -66,14 +66,19 @@ fn seeds(
             let selection = seeds
                 .get("features")
                 .ok_or("its seed features are missing")?;
-            match seeds.get("method").map(kind) {
-                None | Some(Some("identical")) => {}
-                Some(Some("adjust")) => {
-                    return Err("its instances are rebuilt against the model (an adjusting pattern), which is not projected yet".to_owned())
-                }
+            let adjusting = match seeds.get("method").map(kind) {
+                None | Some(Some("identical")) => false,
+                Some(Some("adjust")) => true,
                 Some(_) => return Err("its instance method is not projected yet".to_owned()),
-            }
+            };
             let ids = feature_picks(selection, feature, plan)?;
+            if adjusting {
+                for id in &ids {
+                    adjusts_identically(id, plan).map_err(|reason| {
+                        format!("its instances are rebuilt against the model (an adjusting pattern) and seed {id} {reason}, which is not projected yet")
+                    })?;
+                }
+            }
             let rows = ids
                 .iter()
                 .map(|id| json!({"kind": "feature", "value": id}))
@@ -127,6 +132,46 @@ fn seeds(
         }
         _ => Err("its seeds are malformed".to_owned()),
     }
+}
+
+/// Whether an adjusting pattern's seed builds the same result at every instance as an
+/// identical one, so the row can repeat it as SolidCraft's pattern does: an extrusion from
+/// its profile plane over fixed distances that joins or cuts. Its shape then reads no other
+/// geometry, and joins and cuts give the same result in any order. A reason otherwise.
+fn adjusts_identically(id: &str, plan: &Plan) -> Result<(), &'static str> {
+    let operation = plan
+        .features
+        .get(id)
+        .and_then(|seed| seed.pointer("/definition/operation"))
+        .ok_or("is not stated in the design")?;
+    if kind(operation) != Some("extrude") {
+        return Err("is not an extrusion, whose result can differ per instance");
+    }
+    let extrude = payload(operation);
+    if extrude.get("origin").and_then(kind) != Some("profile_plane") {
+        return Err("does not start on its profile plane");
+    }
+    let fixed =
+        |limit: Option<&Value>| matches!(limit.and_then(kind), Some("at_origin" | "amount"));
+    let span = extrude.get("span").ok_or("states no extent")?;
+    let fixed_span = match kind(span) {
+        Some("symmetric") => span.get("amount").is_some(),
+        Some("between") => fixed(span.get("start")) && fixed(span.get("end")),
+        _ => false,
+    };
+    if !fixed_span {
+        return Err("ends at geometry that can differ per instance");
+    }
+    let boolean = extrude.pointer("/output/boolean");
+    if boolean.and_then(kind) != Some("apply")
+        || !matches!(
+            boolean.and_then(|b| b.get("op")).and_then(kind),
+            Some("join" | "cut")
+        )
+    {
+        return Err("does not join or cut, so its result can differ per instance");
+    }
+    Ok(())
 }
 
 /// A producer's body identities belong to the state immediately after that producer.
@@ -1199,9 +1244,9 @@ mod tests {
         assert_eq!(value["seeds"][0]["value"], json!({"kind": "unresolved"}));
         let adjust = json!({"kind": "features", "features": picks(&[1]),
             "method": {"kind": "adjust", "value": {}}});
-        assert!(project_seeds(adjust, layout.clone())
-            .unwrap_err()
-            .contains("adjusting"));
+        let reason = project_seeds(adjust, layout.clone()).unwrap_err();
+        assert!(reason.contains("adjusting pattern"), "{reason}");
+        assert!(reason.contains("does not join or cut"), "{reason}");
         let identical = json!({"kind": "features", "features": picks(&[1]),
             "method": {"kind": "identical"}});
         assert!(project_seeds(identical, layout.clone()).is_ok());
@@ -1213,6 +1258,148 @@ mod tests {
         assert!(project_seeds(unknown, layout)
             .unwrap_err()
             .contains("not part of the history"));
+    }
+}
+
+#[cfg(test)]
+mod adjust_tests {
+    #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
+
+    use serde_json::{json, Value};
+
+    use super::super::tests::{
+        blind, cut, design_only, extrude, feature, feature_id, new_body, square_sketch,
+    };
+    use super::super::CODE_FEATURE;
+    use crate::Report;
+
+    fn join() -> Value {
+        json!({"kind": "apply", "op": {"kind": "join"}})
+    }
+
+    fn lit(value: f64) -> Value {
+        json!({"kind": "literal", "value": value})
+    }
+
+    fn seeds(seed: u32, method: Value) -> Value {
+        json!({"kind": "features", "method": method,
+            "features": {"at": {"kind": "input"}, "picks": {"kind": "named",
+                "value": [{"target": {"kind": "feature_result", "value": feature_id(seed)}}]}}})
+    }
+
+    /// A block (feature 1), a seed extrusion `seed` (feature 2) and an adjusting rectangular
+    /// pattern of the seed (feature 3): the pattern row's operation value, or the refusal.
+    fn project(seed: Value) -> Result<Value, String> {
+        project_with(seed, json!({"kind": "adjust", "value": {}}))
+    }
+
+    fn project_with(seed: Value, method: Value) -> Result<Value, String> {
+        let layout = json!({"kind": "linear", "value": {"first": {
+            "direction": {"inputs": [], "after": [], "resolved_in": {},
+                "resolved": {"x": 1.0, "y": 0.0, "z": 0.0}},
+            "run": {"spacing": {"kind": "pitch", "value": {
+                "count": {"kind": "literal", "value": 3}, "pitch": lit(20.0)}},
+                "increments": []}}}});
+        let pattern = json!({"kind": "pattern", "value": {"seeds": seeds(2, method),
+            "layout": layout, "instances": {"kind": "implicit", "value": []},
+            "native_options": {}, "source_settings": {}}});
+        let ir = design_only(
+            vec![
+                feature(1, "Block", extrude(1, Some(blind(5.0)), new_body())),
+                feature(2, "Pocket", seed),
+                feature(3, "Pattern", pattern),
+            ],
+            vec![square_sketch(1, 1), square_sketch(2, 2)],
+            None,
+        );
+        let mut report = Report::default();
+        let _ = super::super::project(&ir, &mut report);
+        let wire = crate::ir_wire::to_value(&ir).unwrap();
+        let rows = wire["model"]["features"].as_array().unwrap();
+        let row = rows
+            .iter()
+            .find(|row| row["definition"]["value"]["kind"] == "pattern");
+        match row {
+            Some(row) => Ok(row["definition"]["value"]["value"].clone()),
+            None => Err(report
+                .losses()
+                .iter()
+                .filter(|loss| loss.code.as_deref() == Some(CODE_FEATURE))
+                .map(|loss| loss.detail.clone())
+                .collect::<Vec<_>>()
+                .join("; ")),
+        }
+    }
+
+    fn span(start: Value, end: Value) -> Value {
+        json!({"kind": "between", "start": start, "end": end})
+    }
+
+    #[test]
+    fn an_adjusting_pattern_of_fixed_cuts_and_joins_repeats_its_seed() {
+        let symmetric = json!({"kind": "symmetric", "amount": lit(4.0), "measure": "total"});
+        let two_sided = span(
+            json!({"kind": "amount", "value": lit(-1.0)}),
+            json!({"kind": "amount", "value": lit(2.0)}),
+        );
+        for seed in [
+            extrude(2, Some(blind(2.0)), cut()),
+            extrude(2, Some(symmetric), join()),
+            extrude(2, Some(two_sided), cut()),
+        ] {
+            let value = project(seed.clone()).unwrap_or_else(|reason| panic!("{seed}: {reason}"));
+            assert_eq!(
+                value["seeds"],
+                json!([{"kind": "feature", "value": feature_id(2)}])
+            );
+            assert_eq!(value["pattern"]["count"], 3);
+            let identical = project_with(seed, json!({"kind": "identical"})).unwrap();
+            assert_eq!(value, identical);
+        }
+    }
+
+    #[test]
+    fn an_adjusting_pattern_whose_instances_can_differ_keeps_a_named_refusal() {
+        let at_origin = json!({"kind": "at_origin"});
+        let cases = [
+            (
+                extrude(
+                    2,
+                    Some(span(at_origin.clone(), json!({"kind": "next"}))),
+                    cut(),
+                ),
+                "ends at geometry",
+            ),
+            (
+                extrude(
+                    2,
+                    Some(span(at_origin, json!({"kind": "through_all"}))),
+                    cut(),
+                ),
+                "ends at geometry",
+            ),
+            (
+                extrude(
+                    2,
+                    Some(blind(2.0)),
+                    json!({"kind": "apply", "op": {"kind": "intersect"}}),
+                ),
+                "does not join or cut",
+            ),
+            (
+                {
+                    let mut offset = extrude(2, Some(blind(2.0)), cut());
+                    offset["value"]["origin"] = json!({"kind": "offset", "value": lit(1.0)});
+                    offset
+                },
+                "does not start on its profile plane",
+            ),
+        ];
+        for (seed, expected) in cases {
+            let reason = project(seed.clone()).unwrap_err();
+            assert!(reason.contains("adjusting pattern"), "{seed}: {reason}");
+            assert!(reason.contains(expected), "{seed}: {reason}");
+        }
     }
 }
 

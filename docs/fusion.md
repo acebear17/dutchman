@@ -515,6 +515,18 @@ The current Fusion reader pin emits produced snapshots but does not populate `co
 A native target without a consumed body association remains a reported loss; consumed-body
 preservation and mapping are covered by synthetic tests against the current neutral model API.
 
+### Adjusting patterns
+
+Fusion's rectangular pattern of features can compute its instances with Adjust, which
+rebuilds each copy against the model where it lands. SolidCraft repeats a feature's result
+instead. The two agree when every seed is an extrusion that starts on its profile plane,
+runs a fixed distance on each side, and joins or cuts; such a pattern converts as an editable
+SolidCraft pattern. A seed that ends at other geometry (To Next, To Object, All), starts from
+an offset, face or plane, makes a new body or intersects, or is not an extrusion keeps a named
+"adjusting pattern" refusal, and the original geometry is kept. Rebuilding those instances one
+by one is not supported yet. cadmpeg does not read the compute option of a circular pattern
+yet, so a circular pattern converts as an identical one whatever its compute option.
+
 
 ## Appearances
 
